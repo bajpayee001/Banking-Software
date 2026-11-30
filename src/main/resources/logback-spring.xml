@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <conversionRule conversionWord="maskedMsg"
+                    converterClass="com.bank.transaction.logging.PiiMaskingConverter" />
+
+    <appender name="STRUCTURED_CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <!-- Structured JSON log pattern outputting timestamp, thread, level, logger, and PII-masked message -->
+            <pattern>{"timestamp":"%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX}","thread":"%thread","level":"%level","logger":"%logger{36}","message":"%replace(%maskedMsg){'"', '\"'}","context":"bank-transaction-system"}%n</pattern>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="STRUCTURED_CONSOLE" />
+    </root>
+
+    <logger name="com.bank.transaction" level="DEBUG" />
+    <logger name="org.hibernate.SQL" level="WARN" />
+</configuration>

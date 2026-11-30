@@ -43,6 +43,8 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Public auth and registration endpoints
                 .requestMatchers("/api/auth/**").permitAll()
+                // Public WebSocket STOMP handshake endpoints
+                .requestMatchers("/ws/**").permitAll()
                 // Public web client assets
                 .requestMatchers("/", "/index.html", "/css/**", "/js/**", "/favicon.ico").permitAll()
                 // In-memory H2 database console for development

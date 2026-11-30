@@ -30,6 +30,7 @@ public class TransactionService {
     private final AccountLockManager lockManager;
     private final AuditService auditService;
     private final FraudDetectionService fraudService;
+    private final TransactionBroadcastService broadcastService;
     private final TransactionTemplate transactionTemplate;
 
     public TransactionService(AccountRepository accountRepository,
@@ -38,6 +39,7 @@ public class TransactionService {
                               AccountLockManager lockManager,
                               AuditService auditService,
                               FraudDetectionService fraudService,
+                              TransactionBroadcastService broadcastService,
                               PlatformTransactionManager transactionManager) {
         this.accountRepository = accountRepository;
         this.transactionRepository = transactionRepository;
@@ -45,6 +47,7 @@ public class TransactionService {
         this.lockManager = lockManager;
         this.auditService = auditService;
         this.fraudService = fraudService;
+        this.broadcastService = broadcastService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactionTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
@@ -106,6 +109,11 @@ public class TransactionService {
 
                 long duration = System.currentTimeMillis() - startTime;
                 auditService.recordAudit(txId, request.getType().name(), threadName, duration, "SUCCESS");
+
+                // Step 7: Broadcast real-time transaction event via WebSocket
+                if (broadcastService != null) {
+                    broadcastService.broadcastCommitted(response, request.getType().name());
+                }
 
                 log.info("[TXN-SUCCESS] id={}, type={}, duration={}ms, thread={}",
                         txId, request.getType(), duration, threadName);
