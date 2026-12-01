@@ -750,3 +750,8 @@ tbody tr:hover {
 .admin-only.hidden-role {
     display: none !important;
 }
+
+.user-pill.hidden,
+.btn.hidden {
+    display: none !important;
+}
