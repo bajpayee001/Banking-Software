@@ -1063,8 +1063,8 @@ async function runAiSqlOptimizer() {
                 <td><strong>${escapeHtml(diag.queryTitle)}</strong></td>
                 <td><span class="tag tag-success">${escapeHtml(diag.scanTypeDetected)}</span></td>
                 <td><strong>${diag.estimatedScanCost}</strong></td>
-                <td style="font-size:0.85rem; color:#334155;">${escapeHtml(diag.aiDiagnosis)}</td>
-                <td style="font-size:0.85rem; color:#0369a1;"><strong>${escapeHtml(diag.recommendedAction)}</strong></td>
+                <td style="font-size:0.85rem; color:#4a3728;">${escapeHtml(diag.aiDiagnosis)}</td>
+                <td style="font-size:0.85rem; color:#7a0928;"><strong>${escapeHtml(diag.recommendedAction)}</strong></td>
             `;
             tbody.appendChild(tr);
         });
