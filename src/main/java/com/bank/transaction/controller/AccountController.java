@@ -2,8 +2,12 @@ package com.bank.transaction.controller;
 
 import com.bank.transaction.dto.AccountDTO;
 import com.bank.transaction.model.Account;
+import com.bank.transaction.model.User;
 import com.bank.transaction.repository.AccountRepository;
+import com.bank.transaction.repository.UserRepository;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -16,9 +20,11 @@ import java.util.List;
 public class AccountController {
 
     private final AccountRepository accountRepository;
+    private final UserRepository userRepository;
 
-    public AccountController(AccountRepository accountRepository) {
+    public AccountController(AccountRepository accountRepository, UserRepository userRepository) {
         this.accountRepository = accountRepository;
+        this.userRepository = userRepository;
     }
 
     @GetMapping
@@ -27,6 +33,21 @@ public class AccountController {
                 .map(this::mapToDTO)
                 .toList();
         return ResponseEntity.ok(list);
+    }
+
+    @GetMapping("/my")
+    public ResponseEntity<List<AccountDTO>> getMyAccounts(@AuthenticationPrincipal UserDetails userDetails) {
+        if (userDetails == null) {
+            return ResponseEntity.status(401).build();
+        }
+        User user = userRepository.findByUsername(userDetails.getUsername()).orElse(null);
+        List<Account> accounts;
+        if (user != null && user.getCustomer() != null) {
+            accounts = accountRepository.findByCustomerCustomerId(user.getCustomer().getCustomerId());
+        } else {
+            accounts = accountRepository.findAll();
+        }
+        return ResponseEntity.ok(accounts.stream().map(this::mapToDTO).toList());
     }
 
     @GetMapping("/{accountId}")

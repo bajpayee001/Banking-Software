@@ -14,37 +14,223 @@
             <span class="brand-icon">🏛️</span>
             <div class="brand-text">
                 <h1>Banking Transaction Engine</h1>
-                <p>High-Volume Multi-Threaded Core Banking Service (Java 17+ • SQL • Concurrency)</p>
+                <p>High-Volume Multi-Threaded Core Banking Portal (Java 17+ • SQL • Concurrency • JWT/2FA)</p>
             </div>
         </div>
         <div class="nav-actions">
-            <div class="badge-live">
+            <div class="badge-live" id="ws-status-badge">
                 <span class="pulse-dot"></span>
-                <span>ENGINE ACTIVE (PORT 8085)</span>
+                <span id="ws-status-text">ENGINE ACTIVE (PORT 8085)</span>
             </div>
-            <button class="btn btn-secondary" onclick="loadAllData()">🔄 Refresh</button>
+            <div class="user-pill hidden" id="nav-user-pill">
+                <span id="nav-username">@user</span>
+                <span class="tag tag-success" id="nav-role-badge">ROLE_USER</span>
+            </div>
+            <button class="btn btn-secondary hidden" id="nav-refresh-btn" onclick="loadAllData()">🔄 Refresh</button>
+            <button class="btn btn-danger hidden" id="nav-logout-btn" onclick="logout()">Sign Out</button>
         </div>
     </header>
 
-    <div class="container">
+    <!-- AUTHENTICATION PORTAL (Day 12: User Login & Registration) -->
+    <main id="auth-portal" class="auth-portal-wrapper">
+        <div class="auth-grid">
+            <div class="auth-hero-panel">
+                <h2>🔐 Core Banking Customer & Admin Portal</h2>
+                <p>Sign in with your JWT-secured credentials or register a new customer profile with an instant active bank account and real-time WebSocket balance updates.</p>
+
+                <ul style="margin-left: 1.25rem; font-size: 0.88rem; color: #e2e8f0; line-height: 1.8;">
+                    <li>⚡ Atomic multi-threaded Deposit, Withdrawal &amp; Transfer engine</li>
+                    <li>🛡️ AI Pre-Commit Fraud &amp; Velocity Anomaly Scoring</li>
+                    <li>🔒 RFC 6238 TOTP Two-Factor Authentication Ready</li>
+                    <li>📡 Live STOMP WebSocket Balance Push &amp; Ledger Telemetry</li>
+                </ul>
+
+                <div class="demo-creds-box">
+                    <div style="font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #93c5fd;">
+                        Quick Demo Login Presets
+                    </div>
+                    <button type="button" class="demo-cred-btn" onclick="quickFillLogin('rahul_sharma', 'User@123')">
+                        👤 <strong>Customer Portal:</strong> <code>rahul_sharma</code> / <code>User@123</code> (ACC1001 • ₹10,000)
+                    </button>
+                    <button type="button" class="demo-cred-btn" onclick="quickFillLogin('priya_patel', 'User@123')">
+                        👤 <strong>Customer Portal:</strong> <code>priya_patel</code> / <code>User@123</code> (ACC2001 &amp; ACC2004)
+                    </button>
+                    <button type="button" class="demo-cred-btn" onclick="quickFillLogin('admin', 'Admin@123')">
+                        🛡️ <strong>System Admin:</strong> <code>admin</code> / <code>Admin@123</code> (Full Concurrency &amp; Benchmark)
+                    </button>
+                </div>
+            </div>
+
+            <div class="card" style="margin-bottom: 0;">
+                <div class="auth-tab-switch">
+                    <button type="button" id="auth-switch-login" class="auth-switch-btn active" onclick="switchAuthMode('login')">Sign In</button>
+                    <button type="button" id="auth-switch-register" class="auth-switch-btn" onclick="switchAuthMode('register')">Create Account</button>
+                </div>
+
+                <div id="auth-error-banner" style="display: none; padding: 0.75rem; border-radius: 6px; margin-bottom: 1rem; background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; font-size: 0.88rem;"></div>
+
+                <!-- Login Form -->
+                <form id="login-form" onsubmit="handleLoginSubmit(event)">
+                    <div class="form-group">
+                        <label for="login-username">Username or Email</label>
+                        <input type="text" id="login-username" class="form-control" required placeholder="rahul_sharma">
+                    </div>
+                    <div class="form-group">
+                        <label for="login-password">Password</label>
+                        <input type="password" id="login-password" class="form-control" required placeholder="Enter password">
+                    </div>
+                    <button type="submit" id="btn-login-submit" class="btn btn-success" style="width: 100%; justify-content: center;">
+                        🔐 Sign In to Banking Portal
+                    </button>
+                </form>
+
+                <!-- Registration Form -->
+                <form id="register-form" style="display: none;" onsubmit="handleRegisterSubmit(event)">
+                    <div class="grid-2" style="gap: 0.75rem;">
+                        <div class="form-group">
+                            <label for="reg-first">First Name</label>
+                            <input type="text" id="reg-first" class="form-control" required placeholder="Aarav">
+                        </div>
+                        <div class="form-group">
+                            <label for="reg-last">Last Name</label>
+                            <input type="text" id="reg-last" class="form-control" required placeholder="Mehta">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="reg-username">Username</label>
+                        <input type="text" id="reg-username" class="form-control" required minlength="3" placeholder="aarav_mehta">
+                    </div>
+                    <div class="form-group">
+                        <label for="reg-email">Email Address</label>
+                        <input type="email" id="reg-email" class="form-control" required placeholder="aarav@example.com">
+                    </div>
+                    <div class="grid-2" style="gap: 0.75rem;">
+                        <div class="form-group">
+                            <label for="reg-phone">Phone</label>
+                            <input type="text" id="reg-phone" class="form-control" placeholder="+91-9876543210">
+                        </div>
+                        <div class="form-group">
+                            <label for="reg-deposit">Initial Deposit (₹)</label>
+                            <input type="number" step="0.01" min="0" id="reg-deposit" class="form-control" value="5000.00">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="reg-password">Password (min 6 chars)</label>
+                        <input type="password" id="reg-password" class="form-control" required minlength="6" placeholder="Minimum 6 characters">
+                    </div>
+                    <button type="submit" id="btn-register-submit" class="btn" style="width: 100%; justify-content: center;">
+                        ✨ Register &amp; Provision Bank Account
+                    </button>
+                </form>
+            </div>
+        </div>
+    </main>
+
+    <!-- AUTHENTICATED APPLICATION WORKSPACE -->
+    <div id="app-workspace" class="container" style="display: none;">
         <!-- Tab Navigation -->
         <nav class="tabs-nav">
-            <button class="tab-btn active" onclick="switchTab('tab-accounts')">💳 Accounts & Balances</button>
-            <button class="tab-btn" onclick="switchTab('tab-execute')">💸 Execute Transaction</button>
-            <button class="tab-btn" onclick="switchTab('tab-concurrency')">⚡ Mandatory Concurrency Test</button>
-            <button class="tab-btn" onclick="switchTab('tab-benchmark')">🚀 50,000+ Benchmark Suite</button>
-            <button class="tab-btn" onclick="switchTab('tab-reports')">📊 SQL Reports & EXPLAIN</button>
-            <button class="tab-btn" onclick="switchTab('tab-audit')">📜 Audit & Failure Logs</button>
-            <button class="tab-btn" onclick="switchTab('tab-ai')">🤖 AI Banking Innovations</button>
+            <button class="tab-btn active" onclick="switchTab('tab-portal')">🏠 User Portal</button>
+            <button class="tab-btn" onclick="switchTab('tab-execute')">💸 Transfer &amp; Pay</button>
+            <button class="tab-btn" onclick="switchTab('tab-history')">📜 Transaction History</button>
+            <button class="tab-btn" onclick="switchTab('tab-accounts')">💳 Accounts Directory</button>
+            <button class="tab-btn admin-only" onclick="switchTab('tab-concurrency')">⚡ Concurrency Simulator</button>
+            <button class="tab-btn admin-only" onclick="switchTab('tab-benchmark')">🚀 50,000+ Benchmark</button>
+            <button class="tab-btn" onclick="switchTab('tab-reports')">📊 SQL Reports &amp; EXPLAIN</button>
+            <button class="tab-btn" onclick="switchTab('tab-audit')">🧾 Audit &amp; Failures</button>
+            <button class="tab-btn" onclick="switchTab('tab-ai')">🤖 AI Innovations</button>
         </nav>
 
-        <!-- TAB 1: Accounts & Balances -->
-        <section id="tab-accounts" class="tab-content active">
+        <!-- TAB 0: USER PORTAL OVERVIEW (Day 12 Core Deliverable) -->
+        <section id="tab-portal" class="tab-content active">
+            <!-- Hero Live Balance Card -->
+            <div class="hero-balance-card">
+                <div>
+                    <div style="font-size: 0.85rem; color: #cbd5e1;">
+                        Welcome back, <strong id="portal-fullname" style="color: #fff;">Customer</strong>
+                        (<span id="portal-primary-accno">No primary account</span>)
+                    </div>
+                    <div class="hero-balance-amount" id="portal-live-balance">₹0.00</div>
+                    <div style="font-size: 0.8rem; color: #93c5fd;">
+                        Available Balance Across Owned Accounts • Real-Time Sync
+                        <span id="portal-2fa-badge" class="tag tag-warning" style="margin-left: 0.5rem;">2FA: OFF</span>
+                    </div>
+                </div>
+                <div class="hero-quick-actions">
+                    <button class="btn btn-success" onclick="openQuickTxnModal('DEPOSIT')">➕ Quick Deposit</button>
+                    <button class="btn btn-secondary" onclick="openQuickTxnModal('WITHDRAWAL')">➖ Quick Withdraw</button>
+                    <button class="btn" onclick="openQuickTxnModal('TRANSFER')">💸 Transfer Funds</button>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <!-- My Owned Accounts Card -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title"><span>💼</span> My Accounts</h2>
+                        <button class="btn btn-secondary" style="padding: 0.3rem 0.65rem; font-size: 0.8rem;" onclick="loadPortalOverview()">Sync Balances</button>
+                    </div>
+                    <div id="my-accounts-list">
+                        <!-- Populated dynamically via /api/accounts/my -->
+                    </div>
+                </div>
+
+                <!-- 2FA Security Controls Card -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title"><span>🔐</span> Two-Factor Security (TOTP)</h2>
+                        <span id="twofa-status-pill" class="tag tag-warning">INACTIVE</span>
+                    </div>
+                    <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 1rem;">
+                        Protect transfers and withdrawals with RFC 6238 time-based one-time passcodes (compatible with Google Authenticator / Authy).
+                    </p>
+                    <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap;">
+                        <button type="button" class="btn" onclick="generateUser2faSecret()">Generate 2FA Secret</button>
+                    </div>
+                    <div id="twofa-setup-box" style="display: none; background: #f8fafc; border: 1px solid var(--border); padding: 0.9rem; border-radius: 8px; font-size: 0.85rem;">
+                        <div><strong>Secret Key:</strong> <code id="twofa-secret-text"></code></div>
+                        <div style="margin-top: 0.4rem; word-break: break-all;"><strong>Provisioning URI:</strong> <code id="twofa-uri-text" style="font-size: 0.75rem;"></code></div>
+                        <div style="display: flex; gap: 0.5rem; margin-top: 0.75rem;">
+                            <input type="number" id="twofa-code-input" class="form-control" placeholder="Enter 6-digit OTP">
+                            <button type="button" class="btn btn-success" onclick="enableUser2fa()">Activate</button>
+                        </div>
+                        <div id="twofa-feedback" style="margin-top: 0.5rem; font-weight: 600;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Portal Recent Transaction Activity -->
             <div class="card">
                 <div class="card-header">
-                    <h2 class="card-title"><span>🏦</span> Customer Accounts & Real-Time Balances</h2>
+                    <h2 class="card-title"><span>🧾</span> Recent Activity &amp; Status Badges</h2>
+                    <button class="btn btn-secondary" style="padding: 0.35rem 0.75rem; font-size: 0.82rem;" onclick="switchTab('tab-history')">View Full History ➔</button>
+                </div>
+                <div class="table-container">
+                    <table id="portal-recent-history-table">
+                        <thead>
+                            <tr>
+                                <th>Transaction ID</th>
+                                <th>Operation</th>
+                                <th>Route (Source ➔ Dest)</th>
+                                <th>Amount</th>
+                                <th>Status</th>
+                                <th>Details</th>
+                                <th>Timestamp</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 1: Accounts Directory -->
+        <section id="tab-accounts" class="tab-content">
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title"><span>🏦</span> Customer Accounts &amp; Real-Time Balances</h2>
                     <div>
-                        <button class="btn btn-secondary" onclick="resetAcc1001()">Reset ACC1001 to ₹10,000</button>
+                        <button class="btn btn-secondary admin-only" onclick="resetAcc1001()">Reset ACC1001 to ₹10,000</button>
                     </div>
                 </div>
                 <div id="accounts-grid" class="grid-3">
@@ -53,7 +239,7 @@
             </div>
         </section>
 
-        <!-- TAB 2: Execute Transaction -->
+        <!-- TAB 2: Execute Transaction (Deposit / Withdrawal / Transfer Form) -->
         <section id="tab-execute" class="tab-content">
             <div class="grid-2">
                 <div class="card">
@@ -97,7 +283,7 @@
                             <input type="number" step="0.01" min="0.01" id="txn-amount" class="form-control" required placeholder="12500.00">
                         </div>
 
-                        <button type="submit" class="btn btn-success" style="width: 100%;">Execute Transaction</button>
+                        <button type="submit" class="btn btn-success" style="width: 100%; justify-content: center;">Execute Transaction</button>
                     </form>
                 </div>
 
@@ -115,7 +301,39 @@
             </div>
         </section>
 
-        <!-- TAB 3: Mandatory Concurrency Test -->
+        <!-- TAB: Full Transaction History with Status Badges -->
+        <section id="tab-history" class="tab-content">
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title"><span>📜</span> Transaction History Ledger</h2>
+                    <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                        <button class="btn btn-secondary" onclick="filterTransactionHistory('ALL')">All</button>
+                        <button class="btn btn-secondary" onclick="filterTransactionHistory('SUCCESS')">SUCCESS</button>
+                        <button class="btn btn-secondary" onclick="filterTransactionHistory('REJECTED')">REJECTED</button>
+                        <button class="btn btn-secondary" onclick="filterTransactionHistory('FAILED')">FAILED</button>
+                    </div>
+                </div>
+                <div class="table-container" style="max-height: 520px; overflow-y: auto;">
+                    <table id="full-history-table">
+                        <thead>
+                            <tr>
+                                <th>Transaction ID</th>
+                                <th>Operation</th>
+                                <th>Source</th>
+                                <th>Destination</th>
+                                <th>Amount (₹)</th>
+                                <th>Status</th>
+                                <th>Outcome / Reason</th>
+                                <th>Timestamp</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: Mandatory Concurrency Test (Admin Only) -->
         <section id="tab-concurrency" class="tab-content">
             <div class="card">
                 <div class="card-header">
@@ -144,7 +362,7 @@
             </div>
         </section>
 
-        <!-- TAB 4: 50,000+ Benchmark Suite -->
+        <!-- TAB 4: 50,000+ Benchmark Suite (Admin Only) -->
         <section id="tab-benchmark" class="tab-content">
             <div class="card">
                 <div class="card-header">
@@ -155,7 +373,7 @@
                     Execute comparable workloads across bounded thread configurations. Measures total processing time, throughput (TPS), success/failure counts, and DB bottlenecks.
                 </p>
 
-                <div style="display: flex; gap: 1rem; align-items: center; margin-bottom: 1.5rem;">
+                <div style="display: flex; gap: 1rem; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap;">
                     <label for="bm-txn-count" style="font-weight: 600;">Workload Size:</label>
                     <select id="bm-txn-count" class="form-control" style="width: 220px;">
                         <option value="1000">1,000 Transactions (Quick Live Demo)</option>
@@ -190,7 +408,7 @@
                     </div>
 
                     <div class="card" style="background: #f8fafc; border-left: 4px solid var(--accent);">
-                        <h3 style="font-size: 1rem; margin-bottom: 0.5rem; color: var(--primary);">Diminishing Returns & Bottleneck Analysis</h3>
+                        <h3 style="font-size: 1rem; margin-bottom: 0.5rem; color: var(--primary);">Diminishing Returns &amp; Bottleneck Analysis</h3>
                         <pre id="bm-analysis-text" style="white-space: pre-wrap; font-family: inherit; font-size: 0.88rem; color: #334155;"></pre>
                     </div>
                 </div>
@@ -201,7 +419,7 @@
         <section id="tab-reports" class="tab-content">
             <div class="card">
                 <div class="card-header">
-                    <h2 class="card-title"><span>📊</span> 5 Mandatory SQL Analytical Reports & Query Plans</h2>
+                    <h2 class="card-title"><span>📊</span> 5 Mandatory SQL Analytical Reports &amp; Query Plans</h2>
                     <button class="btn btn-secondary" onclick="loadAllReports()">Refresh Reports</button>
                 </div>
                 <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem; overflow-x: auto;">
@@ -275,12 +493,12 @@
             </div>
         </section>
 
-        <!-- TAB 7: AI Banking Innovations (Suggestions 1, 3, 4) -->
+        <!-- TAB 7: AI Banking Innovations -->
         <section id="tab-ai" class="tab-content">
             <!-- AI Feature 1: Fraud & Anomaly Detection -->
             <div class="card">
                 <div class="card-header">
-                    <h2 class="card-title"><span>🛡️</span> AI Innovation 1: Real-Time Pre-Commit Fraud & Anomaly Detection</h2>
+                    <h2 class="card-title"><span>🛡️</span> AI Innovation 1: Real-Time Pre-Commit Fraud &amp; Anomaly Detection</h2>
                     <span class="tag tag-success">MULTI-FEATURE RISK SCORING</span>
                 </div>
                 <p style="color: var(--text-muted); margin-bottom: 1rem;">
@@ -327,7 +545,7 @@
                 <p style="color: var(--text-muted); margin-bottom: 1rem;">
                     When multiple concurrent threads compete for the same "hot account" row-lock, competitive execution degrades throughput. The AI Contention Router dynamically batches operations into a single atomic balance update, multiplying TPS.
                 </p>
-                <div style="display: flex; gap: 1rem; align-items: center; margin-bottom: 1.25rem;">
+                <div style="display: flex; gap: 1rem; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap;">
                     <label style="font-weight: 600;">Contention Target:</label>
                     <input type="text" id="ai-contention-acc" class="form-control" value="ACC2004" style="width: 130px;">
                     <label style="font-weight: 600;">Concurrent Deposits:</label>
@@ -359,7 +577,7 @@
             <!-- AI Feature 4: Autonomous SQL Optimizer -->
             <div class="card">
                 <div class="card-header">
-                    <h2 class="card-title"><span>🧠</span> AI Innovation 4: Autonomous SQL Index & Query Plan Optimizer</h2>
+                    <h2 class="card-title"><span>🧠</span> AI Innovation 4: Autonomous SQL Index &amp; Query Plan Optimizer</h2>
                     <button class="btn btn-secondary" onclick="runAiSqlOptimizer()">Run Autonomous Diagnosis</button>
                 </div>
                 <p style="color: var(--text-muted); margin-bottom: 1.25rem;">
@@ -388,6 +606,43 @@
             </div>
         </section>
     </div>
+
+    <!-- QUICK DEPOSIT / WITHDRAWAL / TRANSFER MODAL (Day 12) -->
+    <div id="quick-txn-modal" class="modal-backdrop hidden">
+        <div class="modal-card">
+            <div class="card-header">
+                <h2 class="card-title" id="modal-txn-title">💸 Quick Transaction</h2>
+                <button type="button" onclick="closeQuickTxnModal()" style="background: none; border: none; font-size: 1.4rem; cursor: pointer;">&times;</button>
+            </div>
+            <form id="modal-txn-form" onsubmit="handleModalTransactionSubmit(event)">
+                <input type="hidden" id="modal-txn-type" value="DEPOSIT">
+                <div class="form-group">
+                    <label for="modal-txn-id">Idempotency Key</label>
+                    <input type="text" id="modal-txn-id" class="form-control" required>
+                </div>
+                <div class="form-group" id="modal-group-source">
+                    <label for="modal-txn-source">Source Account</label>
+                    <select id="modal-txn-source" class="form-control"></select>
+                </div>
+                <div class="form-group" id="modal-group-dest">
+                    <label for="modal-txn-dest">Destination Account</label>
+                    <select id="modal-txn-dest" class="form-control"></select>
+                </div>
+                <div class="form-group">
+                    <label for="modal-txn-amount">Amount (₹)</label>
+                    <input type="number" step="0.01" min="0.01" id="modal-txn-amount" class="form-control" required placeholder="500.00">
+                </div>
+                <div id="modal-txn-feedback" style="display: none; padding: 0.7rem; border-radius: 6px; margin-bottom: 0.85rem; font-size: 0.85rem;"></div>
+                <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
+                    <button type="button" class="btn btn-secondary" onclick="closeQuickTxnModal()">Cancel</button>
+                    <button type="submit" class="btn btn-success" id="modal-txn-submit-btn">Confirm</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Live WebSocket Push Notification Toast -->
+    <div id="live-ws-toast" class="live-toast hidden"></div>
 
     <!-- AI Customer Support Chatbot Floating Widget -->
     <div class="chatbot-bubble" onclick="toggleChatWindow()" title="Open Banking Support Assistant">
