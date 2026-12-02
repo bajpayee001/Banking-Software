@@ -5,6 +5,8 @@ import com.bank.transaction.service.ConcurrencyEngine;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/concurrency")
 @CrossOrigin(origins = "*")
@@ -20,5 +22,11 @@ public class ConcurrencyController {
     public ResponseEntity<ConcurrencyTestResult> runMandatoryScenario() throws InterruptedException {
         ConcurrencyTestResult result = concurrencyEngine.runMandatoryConcurrencyScenario();
         return ResponseEntity.ok(result);
+    }
+
+    @PostMapping("/run-bidirectional-probe")
+    public ResponseEntity<Map<String, Object>> runBidirectionalProbe(
+            @RequestParam(defaultValue = "10") int pairs) throws InterruptedException {
+        return ResponseEntity.ok(concurrencyEngine.runBidirectionalDeadlockProbe(pairs));
     }
 }

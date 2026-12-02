@@ -213,7 +213,7 @@ function activateWorkspaceUi() {
         el.classList.toggle("hidden-role", !isAdmin);
     });
 
-    switchTab("tab-portal");
+    switchTab(isAdmin ? "tab-admin" : "tab-portal");
     loadAllData();
     connectWebSocket();
 }
@@ -242,6 +242,8 @@ function switchTab(tabId) {
 
     if (tabId === "tab-portal") {
         loadPortalOverview();
+    } else if (tabId === "tab-admin") {
+        loadAdminDashboard();
     } else if (tabId === "tab-history") {
         loadTransactionHistory();
     } else if (tabId === "tab-reports" && currentReports.length === 0) {
@@ -264,6 +266,9 @@ function loadAllData() {
     loadPortalOverview();
     loadTransactionHistory();
     loadAuditAndFailedLogs();
+    if (currentUser?.role === "ROLE_ADMIN") {
+        loadAdminDashboard();
+    }
 }
 
 // --------------------------------------------------------
@@ -763,6 +768,147 @@ async function runConcurrencyScenario() {
     }
 }
 
+async function runBidirectionalProbe() {
+    const btn = document.getElementById("btn-run-probe");
+    const box = document.getElementById("probe-results-box");
+    btn.disabled = true;
+    btn.textContent = "⏳ Dispatching 20 simultaneous opposing transfers...";
+
+    try {
+        const res = await apiFetch("/api/concurrency/run-bidirectional-probe?pairs=10", { method: "POST" });
+        const data = await res.json();
+        box.style.display = "block";
+        box.innerHTML = `
+            <div style="font-weight: 700; color: ${data.deadlocksDetected === 0 && data.balanceConserved ? "#15803d" : "#b91c1c"}; margin-bottom: 0.4rem;">
+                ${escapeHtml(data.summary)}
+            </div>
+            <div style="font-size: 0.85rem; color: #4a3728;">
+                <strong>Pair:</strong> <code>${escapeHtml(data.accountPair)}</code> |
+                <strong>Total Transfers:</strong> ${data.totalTransfers} |
+                <strong>Succeeded:</strong> ${data.successfulTransfers} |
+                <strong>Deadlocks:</strong> ${data.deadlocksDetected} |
+                <strong>Duration:</strong> ${data.durationMs}ms |
+                <strong>Balance Conserved:</strong> ${formatInr(data.combinedBalanceBefore)} ➔ ${formatInr(data.combinedBalanceAfter)}
+            </div>
+        `;
+        loadAllData();
+    } catch (err) {
+        alert("Bidirectional probe failed: " + err);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = "🔄 Run 20-Transfer Bidirectional Deadlock Probe";
+    }
+}
+
+// --------------------------------------------------------
+// 3B. Admin Dashboard, Account Governance & Live Audit Stream (Day 13)
+// --------------------------------------------------------
+async function loadAdminDashboard() {
+    if (!currentUser || currentUser.role !== "ROLE_ADMIN") return;
+    try {
+        const [summaryRes, streamRes, aiRes, accRes] = await Promise.all([
+            apiFetch("/api/admin/system-summary"),
+            apiFetch("/api/admin/audit-stream?limit=25"),
+            apiFetch("/api/admin/ai-insights"),
+            apiFetch("/api/accounts")
+        ]);
+
+        if (summaryRes.ok) {
+            const s = await summaryRes.json();
+            document.getElementById("kpi-liquidity").textContent = formatInr(s.totalSystemLiquidity);
+            document.getElementById("kpi-accounts-sub").textContent =
+                `${s.totalAccounts} Accounts (${s.activeAccounts} Active / ${s.frozenAccounts} Frozen)`;
+            document.getElementById("kpi-volume").textContent = formatInr(s.totalVolumeProcessed);
+            document.getElementById("kpi-txns-sub").textContent =
+                `${s.totalTransactions} Txns • ${s.successRatePercent}% Success Rate`;
+            document.getElementById("kpi-users").textContent = s.totalUsers;
+            document.getElementById("kpi-customers-sub").textContent =
+                `${s.totalCustomers} Customer Profiles • Status: ${s.systemStatus}`;
+            document.getElementById("kpi-audits").textContent = s.totalAuditRecords;
+            document.getElementById("kpi-failures-sub").textContent =
+                `${s.totalFailedTransactions} Failed • ${s.avgDurationMs}ms Avg Latency`;
+        }
+
+        if (accRes.ok) {
+            const accounts = await accRes.json();
+            const govTbody = document.querySelector("#admin-governance-table tbody");
+            govTbody.innerHTML = "";
+            accounts.forEach(acc => {
+                const isActive = acc.status === "ACTIVE";
+                const isFrozen = acc.status === "FROZEN";
+                const actionBtn = isActive
+                    ? `<button class="btn btn-danger" style="padding:0.25rem 0.6rem; font-size:0.75rem;" onclick="toggleAccountFreeze('${escapeHtml(acc.accountId)}', true)">Freeze</button>`
+                    : isFrozen
+                        ? `<button class="btn btn-success" style="padding:0.25rem 0.6rem; font-size:0.75rem;" onclick="toggleAccountFreeze('${escapeHtml(acc.accountId)}', false)">Activate</button>`
+                        : `<span style="color:var(--text-muted); font-size:0.75rem;">CLOSED</span>`;
+                const tr = document.createElement("tr");
+                tr.innerHTML = `
+                    <td><code>${escapeHtml(acc.accountId)}</code></td>
+                    <td>${escapeHtml(acc.customerName)}</td>
+                    <td><strong>${formatInr(acc.balance)}</strong></td>
+                    <td><span class="tag ${isActive ? "tag-success" : "tag-warning"}">${escapeHtml(acc.status)}</span></td>
+                    <td>${actionBtn}</td>
+                `;
+                govTbody.appendChild(tr);
+            });
+        }
+
+        if (aiRes.ok) {
+            const ai = await aiRes.json();
+            document.getElementById("admin-ai-rating").textContent = ai.overallHealthRating || "OPTIMAL";
+            const insightsList = document.getElementById("admin-ai-insights-list");
+            const items = (ai.diagnoses || []).slice(0, 3).map(d => `
+                <div style="padding: 0.5rem 0; border-bottom: 1px solid var(--border);">
+                    <strong>${escapeHtml(d.queryTitle)}</strong>
+                    <span class="tag tag-success" style="margin-left:0.4rem;">${escapeHtml(d.scanTypeDetected)}</span><br>
+                    <small style="color:var(--text-muted);">${escapeHtml(d.recommendedAction)}</small>
+                </div>
+            `).join("");
+            insightsList.innerHTML = items || "<p>No active advisories.</p>";
+        }
+
+        if (streamRes.ok) {
+            const stream = await streamRes.json();
+            const chips = document.getElementById("admin-failure-chips");
+            const breakdown = stream.failureBreakdown || {};
+            chips.innerHTML = Object.entries(breakdown).map(([cat, cnt]) =>
+                `<span class="tag tag-danger">${escapeHtml(cat)}: ${cnt}</span>`
+            ).join("") || `<span class="tag tag-success">0 Failure Categories</span>`;
+
+            const liveAuditTbody = document.querySelector("#admin-live-audit-table tbody");
+            liveAuditTbody.innerHTML = "";
+            (stream.audits || []).forEach(a => {
+                const tr = document.createElement("tr");
+                tr.innerHTML = `
+                    <td><code>${escapeHtml(a.transactionId)}</code></td>
+                    <td>${escapeHtml(a.operationType)}</td>
+                    <td><code>${escapeHtml(a.threadName)}</code></td>
+                    <td>${a.durationMs}ms</td>
+                    <td><span class="tag ${a.status === "SUCCESS" ? "tag-success" : "tag-danger"}">${escapeHtml(a.status)}</span></td>
+                    <td style="font-size:0.78rem; color:var(--text-muted);">${a.recordedAt ? new Date(a.recordedAt).toLocaleString() : ""}</td>
+                `;
+                liveAuditTbody.appendChild(tr);
+            });
+        }
+    } catch (err) {
+        console.error("Failed loading Admin dashboard:", err);
+    }
+}
+
+async function toggleAccountFreeze(accountId, shouldFreeze) {
+    try {
+        const endpoint = shouldFreeze
+            ? `/api/admin/accounts/${encodeURIComponent(accountId)}/freeze`
+            : `/api/admin/accounts/${encodeURIComponent(accountId)}/unfreeze`;
+        const res = await apiFetch(endpoint, { method: "POST" });
+        if (res.ok) {
+            await loadAllData();
+        }
+    } catch (err) {
+        alert("Failed updating account governance state: " + err);
+    }
+}
+
 // --------------------------------------------------------
 // 4. Benchmark Suite
 // --------------------------------------------------------
@@ -1103,6 +1249,10 @@ function connectWebSocket() {
                         loadPortalOverview();
                         loadAccounts();
                         loadTransactionHistory();
+                        loadAuditAndFailedLogs();
+                        if (currentUser?.role === "ROLE_ADMIN") {
+                            loadAdminDashboard();
+                        }
                     } catch {
                         // ignore non-JSON frame
                     }

@@ -755,3 +755,53 @@ tbody tr:hover {
 .btn.hidden {
     display: none !important;
 }
+
+/* Day 13: Admin Dashboard KPI Grid, Audit Stream & Simulator Badges */
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.kpi-card {
+    background: linear-gradient(145deg, #fffdf9 0%, #fff8e6 100%);
+    border: 1px solid var(--border);
+    border-top: 4px solid var(--accent);
+    border-radius: var(--radius-md);
+    padding: 1.1rem 1.25rem;
+    box-shadow: var(--shadow);
+}
+
+.kpi-card.gold-top {
+    border-top-color: var(--pnb-gold);
+}
+
+.kpi-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+.kpi-value {
+    font-size: 1.65rem;
+    font-weight: 800;
+    color: var(--primary);
+    margin: 0.3rem 0;
+}
+
+.kpi-sub {
+    font-size: 0.78rem;
+    color: #5c3a1e;
+}
+
+.probe-result-banner {
+    background: #fff8e1;
+    border: 1px solid #fbbc09;
+    border-left: 5px solid var(--accent);
+    border-radius: var(--radius-md);
+    padding: 1rem 1.25rem;
+    margin-top: 1rem;
+}

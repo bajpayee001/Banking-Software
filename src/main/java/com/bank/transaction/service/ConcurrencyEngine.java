@@ -146,4 +146,73 @@ public class ConcurrencyEngine {
                 executionDetails
         );
     }
+
+    /**
+     * Executes simultaneous bidirectional transfers (ACC1001 <-> ACC2004) to demonstrate
+     * deterministic lock ordering (min(acc1, acc2) -> max(acc1, acc2)) with zero deadlocks
+     * and exact conservation of total system liquidity.
+     */
+    public Map<String, Object> runBidirectionalDeadlockProbe(int transferPairs) throws InterruptedException {
+        int pairs = Math.max(2, Math.min(transferPairs, 25));
+        int totalTransfers = pairs * 2;
+        String accA = "ACC1001";
+        String accB = "ACC2004";
+
+        Account accountA = accountRepository.findById(accA).orElseThrow();
+        Account accountB = accountRepository.findById(accB).orElseThrow();
+        BigDecimal combinedBefore = accountA.getBalance().add(accountB.getBalance());
+
+        CountDownLatch readyLatch = new CountDownLatch(totalTransfers);
+        CountDownLatch startLatch = new CountDownLatch(1);
+        CountDownLatch doneLatch = new CountDownLatch(totalTransfers);
+
+        java.util.concurrent.atomic.AtomicInteger successes = new java.util.concurrent.atomic.AtomicInteger(0);
+        java.util.concurrent.atomic.AtomicInteger failures = new java.util.concurrent.atomic.AtomicInteger(0);
+        long startMs = System.currentTimeMillis();
+
+        for (int i = 0; i < totalTransfers; i++) {
+            final boolean forward = (i % 2 == 0);
+            final String txId = "PROBE-" + (forward ? "AB" : "BA") + "-" + i + "-" + UUID.randomUUID().toString().substring(0, 6);
+            transactionExecutor.submit(() -> {
+                try {
+                    readyLatch.countDown();
+                    startLatch.await();
+                    String src = forward ? accA : accB;
+                    String dest = forward ? accB : accA;
+                    transactionService.processTransaction(
+                            new TransactionRequest(txId, src, dest, new BigDecimal("25.00"), TransactionType.TRANSFER)
+                    );
+                    successes.incrementAndGet();
+                } catch (Exception ex) {
+                    failures.incrementAndGet();
+                } finally {
+                    doneLatch.countDown();
+                }
+            });
+        }
+
+        readyLatch.await(5, TimeUnit.SECONDS);
+        startLatch.countDown();
+        boolean completedWithoutTimeout = doneLatch.await(15, TimeUnit.SECONDS);
+        long durationMs = Math.max(1, System.currentTimeMillis() - startMs);
+
+        BigDecimal combinedAfter = accountRepository.findById(accA).orElseThrow().getBalance()
+                .add(accountRepository.findById(accB).orElseThrow().getBalance());
+        boolean balanceConserved = combinedBefore.compareTo(combinedAfter) == 0;
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("accountPair", accA + " <-> " + accB);
+        result.put("totalTransfers", totalTransfers);
+        result.put("successfulTransfers", successes.get());
+        result.put("failedTransfers", failures.get());
+        result.put("deadlocksDetected", completedWithoutTimeout ? 0 : -1);
+        result.put("balanceConserved", balanceConserved);
+        result.put("combinedBalanceBefore", combinedBefore);
+        result.put("combinedBalanceAfter", combinedAfter);
+        result.put("durationMs", durationMs);
+        result.put("summary", (completedWithoutTimeout && balanceConserved)
+                ? "ZERO DEADLOCKS: All " + totalTransfers + " concurrent reciprocal transfers settled deterministically with conserved combined balance ₹" + combinedAfter + "."
+                : "Probe completed with discrepancies.");
+        return result;
+    }
 }

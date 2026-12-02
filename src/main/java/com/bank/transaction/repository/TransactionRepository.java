@@ -28,5 +28,8 @@ public interface TransactionRepository extends JpaRepository<Transaction, String
 
     long countByStatus(TransactionStatus status);
 
+    @Query("SELECT COALESCE(SUM(t.amount), 0) FROM Transaction t WHERE t.status = :status")
+    java.math.BigDecimal sumAmountByStatus(@Param("status") TransactionStatus status);
+
     List<Transaction> findByCreatedAtBetween(LocalDateTime start, LocalDateTime end);
 }

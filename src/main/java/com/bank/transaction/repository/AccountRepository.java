@@ -25,6 +25,9 @@ public interface AccountRepository extends JpaRepository<Account, String> {
 
     long countByStatus(AccountStatus status);
 
+    @Query("SELECT COALESCE(SUM(a.balance), 0) FROM Account a")
+    BigDecimal sumAllBalances();
+
     List<Account> findTop10ByOrderByBalanceDesc();
 
     /**

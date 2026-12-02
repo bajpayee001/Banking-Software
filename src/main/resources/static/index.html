@@ -131,6 +131,7 @@
         <!-- Tab Navigation -->
         <nav class="tabs-nav">
             <button class="tab-btn active" onclick="switchTab('tab-portal')">🏠 User Portal</button>
+            <button class="tab-btn admin-only" onclick="switchTab('tab-admin')">🛡️ Admin Dashboard</button>
             <button class="tab-btn" onclick="switchTab('tab-execute')">💸 Transfer &amp; Pay</button>
             <button class="tab-btn" onclick="switchTab('tab-history')">📜 Transaction History</button>
             <button class="tab-btn" onclick="switchTab('tab-accounts')">💳 Accounts Directory</button>
@@ -216,6 +217,106 @@
                                 <th>Status</th>
                                 <th>Details</th>
                                 <th>Timestamp</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB ADMIN: System Dashboard, Governance, AI Insights & Live Audit Stream (Day 13) -->
+        <section id="tab-admin" class="tab-content">
+            <div class="card-header" style="border-bottom: none; margin-bottom: 0.75rem;">
+                <div>
+                    <h2 class="card-title"><span>🛡️</span> Administrator Operations &amp; Telemetry Dashboard</h2>
+                    <p style="font-size: 0.85rem; color: var(--text-muted);">System-wide liquidity, volume metrics, account governance, AI query health, and live audit stream.</p>
+                </div>
+                <div style="display: flex; gap: 0.5rem;">
+                    <button class="btn btn-secondary" onclick="loadAdminDashboard()">🔄 Sync Admin Telemetry</button>
+                    <button class="btn" onclick="switchTab('tab-concurrency')">⚡ Open Concurrency Simulator</button>
+                </div>
+            </div>
+
+            <!-- System-Wide Volume & Health KPI Grid -->
+            <div class="kpi-grid" id="admin-kpi-grid">
+                <div class="kpi-card">
+                    <div class="kpi-label">Total System Liquidity</div>
+                    <div class="kpi-value" id="kpi-liquidity">₹0.00</div>
+                    <div class="kpi-sub" id="kpi-accounts-sub">0 Accounts (0 Active / 0 Frozen)</div>
+                </div>
+                <div class="kpi-card gold-top">
+                    <div class="kpi-label">Processed Volume (SUCCESS)</div>
+                    <div class="kpi-value" id="kpi-volume">₹0.00</div>
+                    <div class="kpi-sub" id="kpi-txns-sub">0 Transactions • 100% Success Rate</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-label">Customers &amp; Identity Users</div>
+                    <div class="kpi-value" id="kpi-users">0</div>
+                    <div class="kpi-sub" id="kpi-customers-sub">0 Registered Customer Profiles</div>
+                </div>
+                <div class="kpi-card gold-top">
+                    <div class="kpi-label">Audit &amp; Failure Telemetry</div>
+                    <div class="kpi-value" id="kpi-audits">0</div>
+                    <div class="kpi-sub" id="kpi-failures-sub">0 Recorded Failures • 0ms Avg Latency</div>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <!-- Account Governance Table -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title"><span>⚖️</span> Account Governance (Freeze / Activate)</h2>
+                        <button class="btn btn-secondary" style="padding: 0.3rem 0.65rem; font-size: 0.8rem;" onclick="resetAcc1001()">Reset ACC1001 ₹10k</button>
+                    </div>
+                    <div class="table-container" style="max-height: 360px; overflow-y: auto;">
+                        <table id="admin-governance-table">
+                            <thead>
+                                <tr>
+                                    <th>Account</th>
+                                    <th>Customer</th>
+                                    <th>Balance</th>
+                                    <th>Status</th>
+                                    <th>Control</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- AI Insights Panel -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title"><span>🤖</span> System AI Health &amp; Insights</h2>
+                        <span class="tag tag-success" id="admin-ai-rating">OPTIMAL</span>
+                    </div>
+                    <div id="admin-ai-insights-list" style="font-size: 0.88rem; color: var(--text-main);">
+                        <p style="color: var(--text-muted);">Loading AI SQL Optimizer and concurrency diagnostics...</p>
+                    </div>
+                    <div style="margin-top: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                        <button class="btn btn-secondary" onclick="switchTab('tab-ai')">Open AI Lab ➔</button>
+                        <button class="btn btn-secondary" onclick="switchTab('tab-benchmark')">50K Benchmark ➔</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live Audit & Failure Breakdown Stream -->
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title"><span>📡</span> Live Audit Stream &amp; Failure Breakdown</h2>
+                    <div id="admin-failure-chips" style="display: flex; gap: 0.4rem; flex-wrap: wrap;"></div>
+                </div>
+                <div class="table-container" style="max-height: 340px; overflow-y: auto;">
+                    <table id="admin-live-audit-table">
+                        <thead>
+                            <tr>
+                                <th>Transaction ID</th>
+                                <th>Operation</th>
+                                <th>Worker Thread</th>
+                                <th>Duration</th>
+                                <th>Status</th>
+                                <th>Recorded At</th>
                             </tr>
                         </thead>
                         <tbody></tbody>
@@ -359,6 +460,21 @@
                         <!-- Populated dynamically -->
                     </div>
                 </div>
+            </div>
+
+            <!-- Bidirectional Simultaneous Cross-Transfer Deadlock Probe -->
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title"><span>🔄</span> Deadlock-Free Bidirectional Transfer Probe (Day 8/13 Proof)</h2>
+                    <span class="tag tag-success">DETERMINISTIC LOCK ORDERING</span>
+                </div>
+                <p style="color: var(--text-muted); margin-bottom: 1rem; font-size: 0.92rem;">
+                    Dispatches 20 simultaneous opposing transfers (<code>ACC1001 ➔ ACC2004</code> and <code>ACC2004 ➔ ACC1001</code>) across parallel threads. Deterministic lexicographical lock acquisition (<code>min(src, dest) ➔ max(src, dest)</code>) guarantees <strong>0 deadlocks</strong> and exact balance conservation.
+                </p>
+                <button class="btn" id="btn-run-probe" onclick="runBidirectionalProbe()">
+                    🔄 Run 20-Transfer Bidirectional Deadlock Probe
+                </button>
+                <div id="probe-results-box" class="probe-result-banner" style="display: none;"></div>
             </div>
         </section>
 
