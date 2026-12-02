@@ -6,10 +6,13 @@ import com.bank.transaction.dto.FraudAssessmentResult;
 import com.bank.transaction.dto.TransactionRequest;
 import com.bank.transaction.exception.BankingException;
 import com.bank.transaction.model.Account;
+import com.bank.transaction.model.AccountStatus;
+import com.bank.transaction.model.Customer;
 import com.bank.transaction.model.Transaction;
 import com.bank.transaction.model.TransactionStatus;
 import com.bank.transaction.model.TransactionType;
 import com.bank.transaction.repository.AccountRepository;
+import com.bank.transaction.repository.CustomerRepository;
 import com.bank.transaction.repository.TransactionRepository;
 import com.bank.transaction.service.TransactionService;
 import com.bank.transaction.service.ai.AiSqlOptimizerService;
@@ -48,6 +51,9 @@ class Day10OptimizationAndFraudTest {
     private AccountRepository accountRepository;
 
     @Autowired
+    private CustomerRepository customerRepository;
+
+    @Autowired
     private TransactionRepository transactionRepository;
 
     @Autowired
@@ -56,9 +62,22 @@ class Day10OptimizationAndFraudTest {
     @Test
     @DisplayName("Checkpoint 10.1: AI Fraud Multi-Factor Scoring - Standard Low-Risk Transaction")
     void testStandardTransactionLowRiskScoring() {
+        String cleanAccId = "ACC-LR-" + UUID.randomUUID().toString().substring(0, 6);
+        Customer customer = customerRepository.findById("CUST101").orElseThrow();
+        accountRepository.save(new Account(
+                cleanAccId,
+                customer,
+                "SB-" + UUID.randomUUID().toString().substring(0, 8),
+                new BigDecimal("25000.00"),
+                AccountStatus.ACTIVE,
+                "INR",
+                LocalDateTime.now(),
+                LocalDateTime.now()
+        ));
+
         TransactionRequest normalReq = new TransactionRequest(
                 "TXN-NORM-" + UUID.randomUUID(),
-                "ACC1001",
+                cleanAccId,
                 null,
                 new BigDecimal("50.00"),
                 TransactionType.WITHDRAWAL

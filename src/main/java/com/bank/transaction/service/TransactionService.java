@@ -10,6 +10,7 @@ import com.bank.transaction.repository.TransactionRepository;
 import com.bank.transaction.service.ai.FraudDetectionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -71,8 +72,9 @@ public class TransactionService {
                 threadName);
 
         try {
-            // Step 2: Validate Request
+            // Step 2: Validate Request & normalize trimmed IDs
             validationService.validateRequest(request);
+            txId = request.getTransactionId();
 
             // Step 2.5: AI Pre-Commit Anomaly & Fraud Assessment
             FraudAssessmentResult fraudResult = fraudService.assessRisk(request);
@@ -129,6 +131,20 @@ public class TransactionService {
             log.warn("[TXN-FAILED] id={}, code={}, category={}, reason={}, duration={}ms, thread={}",
                     txId, be.getErrorCode(), be.getErrorCategory(), be.getMessage(), duration, threadName);
             throw be;
+
+        } catch (DataIntegrityViolationException dive) {
+            long duration = System.currentTimeMillis() - startTime;
+            if (txId != null && !"UNKNOWN".equals(txId) && transactionRepository.existsById(txId)) {
+                DuplicateTransactionException dup = new DuplicateTransactionException(txId);
+                auditService.recordFailure(txId, dup.getErrorCategory(), dup.getErrorCode(), dup.getMessage());
+                auditService.recordAudit(txId, request != null && request.getType() != null ? request.getType().name() : "UNKNOWN",
+                        threadName, duration, "FAILED");
+                throw dup;
+            }
+            auditService.recordFailure(txId, "DATA_INTEGRITY_ERROR", "ERR_DATA_INTEGRITY", dive.getMessage());
+            auditService.recordAudit(txId, request != null && request.getType() != null ? request.getType().name() : "UNKNOWN",
+                    threadName, duration, "FAILED");
+            throw dive;
 
         } catch (Exception ex) {
             long duration = System.currentTimeMillis() - startTime;

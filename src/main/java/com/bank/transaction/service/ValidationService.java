@@ -18,9 +18,20 @@ public class ValidationService {
         if (request.getTransactionId() == null || request.getTransactionId().trim().isEmpty()) {
             throw new InvalidTransactionException("Transaction ID is mandatory and must not be blank");
         }
+        request.setTransactionId(request.getTransactionId().trim());
+
+        if (request.getSourceAccount() != null) {
+            request.setSourceAccount(request.getSourceAccount().trim());
+        }
+        if (request.getDestinationAccount() != null) {
+            request.setDestinationAccount(request.getDestinationAccount().trim());
+        }
 
         if (request.getAmount() == null || request.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new InvalidTransactionException("Transaction amount must be strictly greater than zero");
+        }
+        if (request.getAmount().stripTrailingZeros().scale() > 2) {
+            throw new InvalidTransactionException("Transaction amount cannot exceed 2 decimal places");
         }
 
         if (request.getType() == null) {
