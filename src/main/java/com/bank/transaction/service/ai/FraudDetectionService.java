@@ -3,12 +3,10 @@ package com.bank.transaction.service.ai;
 import com.bank.transaction.dto.FraudAssessmentResult;
 import com.bank.transaction.dto.TransactionRequest;
 import com.bank.transaction.model.Account;
-import com.bank.transaction.model.Transaction;
 import com.bank.transaction.repository.AccountRepository;
 import com.bank.transaction.repository.TransactionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -56,11 +54,10 @@ public class FraudDetectionService {
         if (accOpt.isPresent()) {
             Account acc = accOpt.get();
 
-            // Feature 1: High Velocity Anomaly Check (recent transactions on account)
-            List<Transaction> recent = transactionRepository.findRecentByAccount(targetAccount, PageRequest.of(0, 10));
-            long lastMinuteCount = recent.stream()
-                    .filter(t -> t.getCreatedAt().isAfter(LocalDateTime.now().minusMinutes(1)))
-                    .count();
+            // Feature 1: High Velocity Anomaly Check using O(log N) composite index range counts
+            LocalDateTime oneMinuteAgo = LocalDateTime.now().minusMinutes(1);
+            long lastMinuteCount = transactionRepository.countRecentSourceTransactions(targetAccount, oneMinuteAgo)
+                    + transactionRepository.countRecentDestinationTransactions(targetAccount, oneMinuteAgo);
 
             if (lastMinuteCount >= 4) {
                 score += 0.45;

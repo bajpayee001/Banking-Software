@@ -1,5 +1,6 @@
 package com.bank.transaction.service;
 
+import ch.qos.logback.classic.Level;
 import com.bank.transaction.dto.BenchmarkResult;
 import com.bank.transaction.dto.TransactionRequest;
 import com.bank.transaction.model.TransactionType;
@@ -61,30 +62,44 @@ public class BenchmarkService {
         AtomicInteger failureCount = new AtomicInteger(0);
         Random random = new Random(42); // deterministic seed for fairness across runs
 
-        List<TransactionRequest> batch = generateTransactionBatch(totalTransactions, random);
+        List<TransactionRequest> batch = generateTransactionBatch(workerCount, totalTransactions, random);
+
+        // Temporarily elevate package log level to ERROR during high-volume benchmark bursts
+        // so stdout PrintStream synchronization does not artificially bottleneck worker threads.
+        ch.qos.logback.classic.Logger packageLogger = null;
+        Level previousLevel = null;
+        Logger slf4jPkgLogger = LoggerFactory.getLogger("com.bank.transaction");
+        if (slf4jPkgLogger instanceof ch.qos.logback.classic.Logger lbLogger) {
+            packageLogger = lbLogger;
+            previousLevel = lbLogger.getLevel();
+            lbLogger.setLevel(Level.ERROR);
+        }
 
         long startTime = System.currentTimeMillis();
         CountDownLatch latch = new CountDownLatch(totalTransactions);
 
-        for (TransactionRequest req : batch) {
-            executor.submit(() -> {
-                try {
-                    transactionService.processTransaction(req);
-                    successCount.incrementAndGet();
-                } catch (Exception ex) {
-                    failureCount.incrementAndGet();
-                } finally {
-                    latch.countDown();
-                }
-            });
-        }
-
         try {
-            latch.await(300, TimeUnit.SECONDS);
+            for (TransactionRequest req : batch) {
+                executor.submit(() -> {
+                    try {
+                        transactionService.processTransaction(req);
+                        successCount.incrementAndGet();
+                    } catch (Exception ex) {
+                        failureCount.incrementAndGet();
+                    } finally {
+                        latch.countDown();
+                    }
+                });
+            }
+
+            latch.await(600, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {
             executor.shutdownNow();
+            if (packageLogger != null) {
+                packageLogger.setLevel(previousLevel);
+            }
         }
 
         long totalTimeMs = Math.max(1, System.currentTimeMillis() - startTime);
@@ -109,12 +124,13 @@ public class BenchmarkService {
         );
     }
 
-    private List<TransactionRequest> generateTransactionBatch(int count, Random random) {
+    private List<TransactionRequest> generateTransactionBatch(int workerCount, int count, Random random) {
         List<TransactionRequest> list = new ArrayList<>(count);
         TransactionType[] types = TransactionType.values();
+        long batchSeed = System.nanoTime();
 
         for (int i = 0; i < count; i++) {
-            String txId = "TXN-BM-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().substring(0, 8);
+            String txId = "TXN-BM-" + workerCount + "-" + i + "-" + Long.toHexString(batchSeed ^ i) + "-" + UUID.randomUUID().toString().substring(0, 6);
             TransactionType type = types[random.nextInt(types.length)];
             BigDecimal amount = BigDecimal.valueOf(10 + random.nextInt(500));
 

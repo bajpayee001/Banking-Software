@@ -17,6 +17,12 @@ public interface TransactionRepository extends JpaRepository<Transaction, String
     @Query("SELECT t FROM Transaction t WHERE t.sourceAccount.accountId = :accountId OR t.destinationAccount.accountId = :accountId ORDER BY t.createdAt DESC")
     List<Transaction> findRecentByAccount(@Param("accountId") String accountId, Pageable pageable);
 
+    @Query("SELECT COUNT(t) FROM Transaction t WHERE t.sourceAccount.accountId = :accountId AND t.createdAt > :since")
+    long countRecentSourceTransactions(@Param("accountId") String accountId, @Param("since") LocalDateTime since);
+
+    @Query("SELECT COUNT(t) FROM Transaction t WHERE t.destinationAccount.accountId = :accountId AND t.createdAt > :since")
+    long countRecentDestinationTransactions(@Param("accountId") String accountId, @Param("since") LocalDateTime since);
+
     @Query("SELECT t FROM Transaction t WHERE t.sourceAccount.customer.customerId = :customerId OR t.destinationAccount.customer.customerId = :customerId ORDER BY t.createdAt DESC")
     List<Transaction> findRecentByCustomer(@Param("customerId") String customerId, Pageable pageable);
 
