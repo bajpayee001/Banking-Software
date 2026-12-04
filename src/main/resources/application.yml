@@ -14,6 +14,7 @@ spring:
       leak-detection-threshold: 5000
       pool-name: BankingHikariPool
   jpa:
+    open-in-view: false
     database-platform: org.hibernate.dialect.H2Dialect
     hibernate:
       ddl-auto: none

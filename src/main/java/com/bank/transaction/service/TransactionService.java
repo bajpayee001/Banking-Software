@@ -8,6 +8,8 @@ import com.bank.transaction.model.*;
 import com.bank.transaction.repository.AccountRepository;
 import com.bank.transaction.repository.TransactionRepository;
 import com.bank.transaction.service.ai.FraudDetectionService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -33,6 +35,9 @@ public class TransactionService {
     private final FraudDetectionService fraudService;
     private final TransactionBroadcastService broadcastService;
     private final TransactionTemplate transactionTemplate;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public TransactionService(AccountRepository accountRepository,
                               TransactionRepository transactionRepository,
@@ -97,6 +102,10 @@ public class TransactionService {
                     request.getSourceAccount(), request.getDestinationAccount())) {
 
                 TransactionResponse response = transactionTemplate.execute(status -> {
+                    // Evict any pre-lock cached entities so pessimistic locks always read fresh committed balances
+                    if (entityManager != null) {
+                        entityManager.clear();
+                    }
                     // Secondary database uniqueness check inside transaction
                     if (transactionRepository.existsById(request.getTransactionId())) {
                         throw new DuplicateTransactionException(request.getTransactionId());
