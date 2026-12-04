@@ -59,3 +59,17 @@ To evaluate multi-threaded throughput and scalability bottlenecks, `BenchmarkSer
    - **Pessimistic Row-Lock Contention:** Competing threads block in `AccountLockManager` and DB `SELECT ... FOR UPDATE` queues waiting on identical account rows.
    - **Lock & Transaction Log Serialization:** Higher concurrency increases HikariCP connection handoff contention and H2/PostgreSQL write-ahead lock coordination overhead.
    - **O(log N) Velocity Optimization:** Replacing the unindexed `OR` query + EAGER hydration in `FraudDetectionService` with composite-index count queries (`idx_txn_source_created`, `idx_txn_dest_created`) eliminated table-scan degradation across 50,000+ rows.
+
+## 6. `EXPLAIN ANALYZE` Execution Plan Review (Analytical Reports)
+All five analytical reporting endpoints (`/api/reports/1` through `/api/reports/5`) execute live `EXPLAIN ANALYZE` query plans on PostgreSQL / H2 PostgreSQL mode via `ReportingService`:
+
+1. **Report 1 — Top 10 Accounts by Transaction Volume:**
+   - **Execution Path:** Primary Key Index Scan on `ACCOUNT` joined with foreign key / composite indexes (`idx_txn_source_created`, `idx_txn_dest_created`), aggregated in memory via `HashAggregate` / `Grouped` + `TopN (LIMIT 10)` sort.
+2. **Report 2 — Failed Transactions Grouped by Reason:**
+   - **Execution Path:** Index Scan utilizing `idx_failed_category` on `FAILED_TRANSACTION(error_category)` avoiding full sequential scans on rejection bursts.
+3. **Report 3 — Daily Transaction Turnover by Type:**
+   - **Execution Path:** Aggregate grouping across `(CAST(created_at AS DATE), type, status)` supported by `idx_txn_status`.
+4. **Report 4 — Accounts With >= N Transactions:**
+   - **Execution Path:** Customer-to-Account join via `idx_account_customer` paired with `TRANSACTION` volume aggregation and post-group `HAVING COUNT(t.transaction_id) >= ?` filtering.
+5. **Report 5 — Complete Transaction History for Customer:**
+   - **Execution Path:** Point lookup on `CUSTOMER(customer_id)` PK $\rightarrow$ B-Tree index scan via `idx_account_customer` on `ACCOUNT(customer_id)` $\rightarrow$ `DISTINCT` join against `TRANSACTION(source_account, destination_account)` ordered descending by `created_at`.

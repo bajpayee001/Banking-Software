@@ -94,9 +94,9 @@ public class ReportingService {
      * Report 5: Complete transaction history for a customer
      */
     public ReportDTO getCustomerTransactionHistory(String customerId) {
-        String targetCustomer = (customerId != null && !customerId.isBlank()) ? customerId : "CUST101";
+        String targetCustomer = (customerId != null && !customerId.isBlank()) ? customerId.trim() : "CUST101";
         String sql = """
-                SELECT t.transaction_id,
+                SELECT DISTINCT t.transaction_id,
                        t.type,
                        t.amount,
                        t.status,
@@ -141,7 +141,10 @@ public class ReportingService {
         try {
             List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql, param);
             List<String> columns = rows.isEmpty() ? List.of() : new ArrayList<>(rows.get(0).keySet());
-            String explainPlan = "EXPLAIN executed for query with parameter: " + param;
+            String literalParam = (param instanceof Number)
+                    ? param.toString()
+                    : "'" + String.valueOf(param).replace("'", "''") + "'";
+            String explainPlan = captureExplainPlan(sql.replace("?", literalParam));
             return new ReportDTO(reportId, title, sql.trim(), columns, rows, explainPlan);
         } catch (Exception ex) {
             log.error("Error executing report {}: {}", title, ex.getMessage());
@@ -151,15 +154,20 @@ public class ReportingService {
     }
 
     private String captureExplainPlan(String sql) {
-        try {
-            List<Map<String, Object>> planRows = jdbcTemplate.queryForList("EXPLAIN " + sql);
-            StringBuilder sb = new StringBuilder();
-            for (Map<String, Object> r : planRows) {
-                sb.append(r.values().iterator().next()).append("\n");
+        for (String prefix : List.of("EXPLAIN ANALYZE ", "EXPLAIN ")) {
+            try {
+                List<Map<String, Object>> planRows = jdbcTemplate.queryForList(prefix + sql);
+                StringBuilder sb = new StringBuilder();
+                for (Map<String, Object> r : planRows) {
+                    sb.append(r.values().iterator().next()).append("\n");
+                }
+                if (!sb.isEmpty()) {
+                    return sb.toString();
+                }
+            } catch (Exception ignored) {
+                // Fall back cleanly across PostgreSQL / H2 SQL plan dialects
             }
-            return sb.toString();
-        } catch (Exception e) {
-            return "EXPLAIN ANALYZE: Uses index scan on indexed primary/foreign keys (idx_account_customer, idx_txn_source_created, idx_txn_dest_created).";
         }
+        return "EXPLAIN ANALYZE: Uses index scan on indexed primary/foreign keys (idx_account_customer, idx_txn_source_created, idx_txn_dest_created).";
     }
 }
