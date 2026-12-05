@@ -8,6 +8,8 @@ let currentReports = [];
 let allAccounts = [];
 let myAccounts = [];
 let cachedHistory = [];
+let atmCards = [];
+let atmTerminals = [];
 let historyFilter = "ALL";
 let currentUser = null;
 let stompSocket = null;
@@ -15,6 +17,7 @@ let wsReconnectTimer = null;
 
 document.addEventListener("DOMContentLoaded", () => {
     generateRandomTxnId();
+    generateAtmTxnId();
     restoreSession();
 });
 
@@ -32,7 +35,10 @@ async function apiFetch(url, options = {}) {
         headers["Authorization"] = `Bearer ${token}`;
     }
     const response = await fetch(url, { ...options, headers });
-    if (response.status === 401 && !url.startsWith("/api/auth/login") && !url.startsWith("/api/auth/register")) {
+    if (response.status === 401
+            && !url.startsWith("/api/auth/login")
+            && !url.startsWith("/api/auth/register")
+            && !url.startsWith("/api/atm/")) {
         logout("Your session expired. Please sign in again.");
     }
     return response;
@@ -244,6 +250,8 @@ function switchTab(tabId) {
         loadPortalOverview();
     } else if (tabId === "tab-admin") {
         loadAdminDashboard();
+    } else if (tabId === "tab-atm") {
+        loadAtmWorkspace();
     } else if (tabId === "tab-history") {
         loadTransactionHistory();
     } else if (tabId === "tab-reports" && currentReports.length === 0) {
@@ -264,6 +272,7 @@ function generateRandomTxnId() {
 function loadAllData() {
     loadAccounts();
     loadPortalOverview();
+    loadAtmWorkspace();
     loadTransactionHistory();
     loadAuditAndFailedLogs();
     if (currentUser?.role === "ROLE_ADMIN") {
@@ -674,9 +683,12 @@ function renderHistoryTables() {
         portalTbody.innerHTML = "";
         cachedHistory.slice(0, 8).forEach(item => {
             const route = `${item.sourceAccount || "EXTERNAL"} ➔ ${item.destinationAccount || "CASH/EXTERNAL"}`;
+            const ch = item.channel || "INTERNET_BANKING";
+            const chLabel = ch === "ATM" ? "🏧 ATM" : (ch === "CORE" ? "⚙️ CORE" : "🌐 WEB");
             const tr = document.createElement("tr");
             tr.innerHTML = `
                 <td><code>${escapeHtml(item.transactionId)}</code></td>
+                <td><span class="channel-badge channel-${escapeHtml(ch)}">${chLabel}</span></td>
                 <td>${escapeHtml(item.operationType)}</td>
                 <td><small>${escapeHtml(route)}</small></td>
                 <td><strong>${item.amount !== null ? formatInr(item.amount) : "—"}</strong></td>
@@ -694,9 +706,12 @@ function renderHistoryTables() {
             ? cachedHistory
             : cachedHistory.filter(i => i.status === historyFilter);
         rows.forEach(item => {
+            const ch = item.channel || "INTERNET_BANKING";
+            const chLabel = ch === "ATM" ? "🏧 ATM" : (ch === "CORE" ? "⚙️ CORE" : "🌐 WEB");
             const tr = document.createElement("tr");
             tr.innerHTML = `
                 <td><code>${escapeHtml(item.transactionId)}</code></td>
+                <td><span class="channel-badge channel-${escapeHtml(ch)}">${chLabel}</span></td>
                 <td>${escapeHtml(item.operationType)}</td>
                 <td>${escapeHtml(item.sourceAccount || "—")}</td>
                 <td>${escapeHtml(item.destinationAccount || "—")}</td>
@@ -806,11 +821,13 @@ async function runBidirectionalProbe() {
 async function loadAdminDashboard() {
     if (!currentUser || currentUser.role !== "ROLE_ADMIN") return;
     try {
-        const [summaryRes, streamRes, aiRes, accRes] = await Promise.all([
+        const [summaryRes, streamRes, aiRes, accRes, atmCardsRes, atmTermsRes] = await Promise.all([
             apiFetch("/api/admin/system-summary"),
             apiFetch("/api/admin/audit-stream?limit=25"),
             apiFetch("/api/admin/ai-insights"),
-            apiFetch("/api/accounts")
+            apiFetch("/api/accounts"),
+            apiFetch("/api/admin/atm/cards"),
+            apiFetch("/api/atm/terminals")
         ]);
 
         if (summaryRes.ok) {
@@ -889,6 +906,47 @@ async function loadAdminDashboard() {
                 `;
                 liveAuditTbody.appendChild(tr);
             });
+        }
+
+        if (atmCardsRes.ok) {
+            const cards = await atmCardsRes.json();
+            const cardsTbody = document.querySelector("#admin-atm-cards-table tbody");
+            if (cardsTbody) {
+                cardsTbody.innerHTML = "";
+                cards.forEach(c => {
+                    const blocked = c.status !== "ACTIVE";
+                    const tr = document.createElement("tr");
+                    tr.innerHTML = `
+                        <td><code>${escapeHtml(c.maskedCardNumber)}</code><br><small style="color:var(--text-muted)">${escapeHtml(c.cardId)} (fails: ${c.failedPinAttempts})</small></td>
+                        <td><code>${escapeHtml(c.accountId)}</code></td>
+                        <td>${formatInr(c.remainingDailyLimit)} / ${formatInr(c.dailyLimit)}</td>
+                        <td><span class="tag ${blocked ? "tag-danger" : "tag-success"}">${escapeHtml(c.status)}</span></td>
+                        <td>${blocked
+                            ? `<button class="btn btn-success" style="padding:0.25rem 0.6rem; font-size:0.75rem;" onclick="adminUnblockAtmCard('${escapeHtml(c.cardId)}')">Unblock</button>`
+                            : `<span style="color:var(--text-muted); font-size:0.75rem;">Healthy</span>`}</td>
+                    `;
+                    cardsTbody.appendChild(tr);
+                });
+            }
+        }
+
+        if (atmTermsRes.ok) {
+            const terms = await atmTermsRes.json();
+            const termsTbody = document.querySelector("#admin-atm-terminals-table tbody");
+            if (termsTbody) {
+                termsTbody.innerHTML = "";
+                terms.forEach(t => {
+                    const tr = document.createElement("tr");
+                    tr.innerHTML = `
+                        <td><code>${escapeHtml(t.terminalId)}</code></td>
+                        <td style="font-size:0.82rem;">${escapeHtml(t.location)}</td>
+                        <td><strong>${formatInr(t.cashAvailable)}</strong></td>
+                        <td><span class="tag ${t.status === "ONLINE" ? "tag-success" : "tag-danger"}">${escapeHtml(t.status)}</span></td>
+                        <td><button class="btn btn-secondary" style="padding:0.25rem 0.6rem; font-size:0.75rem;" onclick="adminRefillAtmTerminal('${escapeHtml(t.terminalId)}')">+ ₹1,00,000</button></td>
+                    `;
+                    termsTbody.appendChild(tr);
+                });
+            }
         }
     } catch (err) {
         console.error("Failed loading Admin dashboard:", err);
@@ -1284,4 +1342,261 @@ function showLiveToast(message) {
     toast.textContent = message;
     toast.classList.remove("hidden");
     setTimeout(() => toast.classList.add("hidden"), 4000);
+}
+
+// --------------------------------------------------------
+// 8. ATM Kiosk Workspace & Admin ATM Controls
+// --------------------------------------------------------
+function generateAtmTxnId() {
+    const randomHex = Math.random().toString(36).substring(2, 8).toUpperCase();
+    const id = "ATM-" + Date.now().toString().slice(-4) + "-" + randomHex;
+    const el = document.getElementById("atm-txn-id");
+    if (el) el.value = id;
+    return id;
+}
+
+function setAtmQuickAmount(val) {
+    const input = document.getElementById("atm-amount-input");
+    if (input) input.value = val;
+}
+
+async function loadAtmWorkspace() {
+    if (!currentUser) return;
+    try {
+        const [cardsRes, termRes] = await Promise.all([
+            apiFetch("/api/atm/cards"),
+            apiFetch("/api/atm/terminals")
+        ]);
+        if (cardsRes.ok) {
+            atmCards = await cardsRes.json();
+            const cardSel = document.getElementById("atm-card-select");
+            if (cardSel) {
+                const prev = cardSel.value;
+                cardSel.innerHTML = "";
+                if (atmCards.length === 0) {
+                    cardSel.add(new Option("No ATM debit cards linked to profile", ""));
+                } else {
+                    atmCards.forEach(c => {
+                        cardSel.add(new Option(
+                            `${c.maskedCardNumber} • ${c.accountId} (${formatInr(c.accountBalance)}) [${c.status}]`,
+                            c.cardNumber
+                        ));
+                    });
+                    if (prev && atmCards.some(c => c.cardNumber === prev)) {
+                        cardSel.value = prev;
+                    }
+                }
+                onAtmCardSelected();
+            }
+        }
+        if (termRes.ok) {
+            atmTerminals = await termRes.json();
+            const termSel = document.getElementById("atm-terminal-select");
+            if (termSel) {
+                const prev = termSel.value;
+                termSel.innerHTML = "";
+                atmTerminals.forEach(t => {
+                    termSel.add(new Option(
+                        `${t.terminalId} — ${t.location} (Cash: ${formatInr(t.cashAvailable)} · ${t.status})`,
+                        t.terminalId
+                    ));
+                });
+                if (prev && atmTerminals.some(t => t.terminalId === prev)) {
+                    termSel.value = prev;
+                }
+            }
+        }
+    } catch (err) {
+        console.error("Failed loading ATM workspace:", err);
+    }
+}
+
+function onAtmCardSelected() {
+    const cardSel = document.getElementById("atm-card-select");
+    const cardNum = cardSel ? cardSel.value : "";
+    const card = atmCards.find(c => c.cardNumber === cardNum);
+    const pill = document.getElementById("atm-card-status-pill");
+    const usedEl = document.getElementById("atm-used-today");
+    const remEl = document.getElementById("atm-remaining-daily");
+    const fillEl = document.getElementById("atm-limit-bar-fill");
+
+    if (!card) {
+        if (pill) { pill.textContent = "NO CARD"; pill.className = "tag tag-warning"; }
+        return;
+    }
+    if (pill) {
+        pill.textContent = card.status;
+        pill.className = `tag ${card.status === "ACTIVE" ? "tag-success" : "tag-danger"}`;
+    }
+    if (usedEl) usedEl.textContent = formatInr(card.usedToday);
+    if (remEl) remEl.textContent = formatInr(card.remainingDailyLimit);
+    if (fillEl) {
+        const pct = card.dailyLimit > 0 ? Math.min(100, (Number(card.usedToday) / Number(card.dailyLimit)) * 100) : 0;
+        fillEl.style.width = pct.toFixed(1) + "%";
+    }
+}
+
+function showAtmFeedback(isSuccess, message) {
+    const banner = document.getElementById("atm-feedback-banner");
+    if (!banner) return;
+    banner.style.display = "block";
+    banner.style.background = isSuccess ? "#dcfce7" : "#fee2e2";
+    banner.style.color = isSuccess ? "#166534" : "#991b1b";
+    banner.innerHTML = isSuccess ? `✅ <strong>${escapeHtml(message)}</strong>` : `❌ <strong>${escapeHtml(message)}</strong>`;
+}
+
+function renderAtmReceipt(data) {
+    const box = document.getElementById("atm-receipt-card");
+    if (!box) return;
+    const notesEntries = data.noteBreakdown ? Object.entries(data.noteBreakdown) : [];
+    const notesHtml = notesEntries.length > 0
+        ? `<div class="atm-notes-strip">${notesEntries.map(([denom, count]) =>
+            `<span class="atm-note-chip">₹${escapeHtml(denom)} × ${count}</span>`).join("")}</div>`
+        : "";
+
+    box.innerHTML = `
+        <div style="text-align:center; font-weight:800; color:var(--primary); margin-bottom:0.65rem; letter-spacing:0.05em;">
+            PUNJAB NATIONAL DEMO ATM RECEIPT
+        </div>
+        <div class="atm-receipt-row"><span>Transaction ID</span><strong>${escapeHtml(data.transactionId)}</strong></div>
+        <div class="atm-receipt-row"><span>Channel / Terminal</span><strong>${escapeHtml(data.channel)} · ${escapeHtml(data.terminalId)}</strong></div>
+        <div class="atm-receipt-row"><span>Operation</span><strong>${escapeHtml(data.operation)}</strong></div>
+        <div class="atm-receipt-row"><span>Card / Account</span><strong>${escapeHtml(data.maskedCardNumber)} (${escapeHtml(data.accountId)})</strong></div>
+        <div class="atm-receipt-row"><span>Amount</span><strong>${formatInr(data.amount)}</strong></div>
+        <div class="atm-receipt-row"><span>Available Balance</span><strong style="color:var(--success);">${formatInr(data.remainingBalance)}</strong></div>
+        <div class="atm-receipt-row"><span>Remaining Daily Limit</span><strong>${formatInr(data.remainingDailyLimit)}</strong></div>
+        <div class="atm-receipt-row"><span>Thread / Latency</span><span>${escapeHtml(data.threadName)} (${data.durationMs} ms)</span></div>
+        ${notesHtml}
+    `;
+}
+
+async function executeAtmWithdraw() {
+    await submitAtmCashOperation("/api/atm/withdraw", "ATM Cash Withdrawal");
+}
+
+async function executeAtmDeposit() {
+    await submitAtmCashOperation("/api/atm/deposit", "ATM Cash Deposit");
+}
+
+async function submitAtmCashOperation(endpoint, label) {
+    const cardNumber = document.getElementById("atm-card-select").value;
+    const terminalId = document.getElementById("atm-terminal-select").value;
+    const pin = document.getElementById("atm-pin-input").value.trim();
+    const transactionId = document.getElementById("atm-txn-id").value.trim() || generateAtmTxnId();
+    const amount = parseFloat(document.getElementById("atm-amount-input").value || "0");
+
+    if (!cardNumber) {
+        showAtmFeedback(false, "Please select an ATM card first.");
+        return;
+    }
+
+    try {
+        const res = await apiFetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ transactionId, cardNumber, pin, amount, terminalId })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+            showAtmFeedback(true, `${label} successful: ${data.message}`);
+            renderAtmReceipt(data);
+            generateAtmTxnId();
+        } else {
+            showAtmFeedback(false, `[${data.errorCode || "ERROR"}] ${data.message || "ATM operation rejected"}`);
+        }
+        await loadAllData();
+    } catch (err) {
+        showAtmFeedback(false, "ATM terminal communication error: " + err.message);
+    }
+}
+
+async function executeAtmBalance() {
+    const cardNumber = document.getElementById("atm-card-select").value;
+    const terminalId = document.getElementById("atm-terminal-select").value;
+    const pin = document.getElementById("atm-pin-input").value.trim();
+
+    if (!cardNumber) {
+        showAtmFeedback(false, "Please select an ATM card first.");
+        return;
+    }
+
+    try {
+        const res = await apiFetch("/api/atm/balance-inquiry", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ cardNumber, pin, terminalId })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+            showAtmFeedback(true, `Available Balance: ${formatInr(data.remainingBalance)} (Daily Left: ${formatInr(data.remainingDailyLimit)})`);
+            renderAtmReceipt(data);
+        } else {
+            showAtmFeedback(false, `[${data.errorCode || "ERROR"}] ${data.message || "Balance inquiry failed"}`);
+        }
+        await loadAllData();
+    } catch (err) {
+        showAtmFeedback(false, "ATM inquiry failed: " + err.message);
+    }
+}
+
+function toggleAtmPinChangeBox() {
+    const box = document.getElementById("atm-pin-change-box");
+    if (box) {
+        box.style.display = box.style.display === "none" ? "block" : "none";
+    }
+}
+
+async function submitAtmPinChange() {
+    const cardNumber = document.getElementById("atm-card-select").value;
+    const oldPin = document.getElementById("atm-pin-input").value.trim();
+    const newPin = document.getElementById("atm-new-pin-input").value.trim();
+    if (!cardNumber) {
+        showAtmFeedback(false, "Please select an ATM card first.");
+        return;
+    }
+    try {
+        const res = await apiFetch("/api/atm/pin-change", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ cardNumber, oldPin, newPin })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+            showAtmFeedback(true, data.message || "ATM PIN updated.");
+            document.getElementById("atm-pin-input").value = newPin;
+            document.getElementById("atm-new-pin-input").value = "";
+            toggleAtmPinChangeBox();
+        } else {
+            showAtmFeedback(false, `[${data.errorCode || "ERROR"}] ${data.message || "PIN update rejected"}`);
+        }
+        await loadAllData();
+    } catch (err) {
+        showAtmFeedback(false, "PIN change request failed: " + err.message);
+    }
+}
+
+async function adminUnblockAtmCard(cardId) {
+    try {
+        const res = await apiFetch(`/api/admin/atm/cards/${encodeURIComponent(cardId)}/unblock`, { method: "POST" });
+        if (res.ok) {
+            await loadAllData();
+        }
+    } catch (err) {
+        alert("Failed unblocking ATM card: " + err.message);
+    }
+}
+
+async function adminRefillAtmTerminal(terminalId) {
+    try {
+        const res = await apiFetch(`/api/admin/atm/terminals/${encodeURIComponent(terminalId)}/refill`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ amount: 100000 })
+        });
+        if (res.ok) {
+            await loadAllData();
+        }
+    } catch (err) {
+        alert("Failed refilling ATM terminal: " + err.message);
+    }
 }

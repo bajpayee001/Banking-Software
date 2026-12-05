@@ -1,7 +1,9 @@
 package com.bank.transaction.repository;
 
 import com.bank.transaction.model.Transaction;
+import com.bank.transaction.model.TransactionChannel;
 import com.bank.transaction.model.TransactionStatus;
+import com.bank.transaction.model.TransactionType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -36,6 +38,19 @@ public interface TransactionRepository extends JpaRepository<Transaction, String
 
     @Query("SELECT COALESCE(SUM(t.amount), 0) FROM Transaction t WHERE t.status = :status")
     java.math.BigDecimal sumAmountByStatus(@Param("status") TransactionStatus status);
+
+    @Query("SELECT COALESCE(SUM(t.amount), 0) FROM Transaction t " +
+            "WHERE t.sourceAccount.accountId = :accountId " +
+            "AND t.channel = :channel " +
+            "AND t.type = :type " +
+            "AND t.status = :status " +
+            "AND t.createdAt >= :since")
+    java.math.BigDecimal sumAmountSinceByAccountAndChannel(
+            @Param("accountId") String accountId,
+            @Param("channel") TransactionChannel channel,
+            @Param("type") TransactionType type,
+            @Param("status") TransactionStatus status,
+            @Param("since") LocalDateTime since);
 
     List<Transaction> findByCreatedAtBetween(LocalDateTime start, LocalDateTime end);
 }

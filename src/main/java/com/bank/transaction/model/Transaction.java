@@ -36,6 +36,13 @@ public class Transaction implements Persistable<String> {
     @Column(name = "status", length = 20, nullable = false)
     private TransactionStatus status;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "channel", length = 30, nullable = false)
+    private TransactionChannel channel = TransactionChannel.INTERNET_BANKING;
+
+    @Column(name = "terminal_id", length = 36)
+    private String terminalId;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -43,12 +50,21 @@ public class Transaction implements Persistable<String> {
 
     public Transaction(String transactionId, Account sourceAccount, Account destinationAccount,
                        BigDecimal amount, TransactionType type, TransactionStatus status, LocalDateTime createdAt) {
+        this(transactionId, sourceAccount, destinationAccount, amount, type, status,
+                TransactionChannel.INTERNET_BANKING, null, createdAt);
+    }
+
+    public Transaction(String transactionId, Account sourceAccount, Account destinationAccount,
+                       BigDecimal amount, TransactionType type, TransactionStatus status,
+                       TransactionChannel channel, String terminalId, LocalDateTime createdAt) {
         this.transactionId = transactionId;
         this.sourceAccount = sourceAccount;
         this.destinationAccount = destinationAccount;
         this.amount = amount;
         this.type = type;
         this.status = status;
+        this.channel = channel != null ? channel : TransactionChannel.INTERNET_BANKING;
+        this.terminalId = terminalId;
         this.createdAt = createdAt;
     }
 
@@ -69,6 +85,14 @@ public class Transaction implements Persistable<String> {
 
     public TransactionStatus getStatus() { return status; }
     public void setStatus(TransactionStatus status) { this.status = status; }
+
+    public TransactionChannel getChannel() { return channel; }
+    public void setChannel(TransactionChannel channel) {
+        this.channel = channel != null ? channel : TransactionChannel.INTERNET_BANKING;
+    }
+
+    public String getTerminalId() { return terminalId; }
+    public void setTerminalId(String terminalId) { this.terminalId = terminalId; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

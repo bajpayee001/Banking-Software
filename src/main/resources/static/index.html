@@ -133,6 +133,7 @@
             <button class="tab-btn active" onclick="switchTab('tab-portal')">🏠 User Portal</button>
             <button class="tab-btn admin-only" onclick="switchTab('tab-admin')">🛡️ Admin Dashboard</button>
             <button class="tab-btn" onclick="switchTab('tab-execute')">💸 Transfer &amp; Pay</button>
+            <button class="tab-btn" onclick="switchTab('tab-atm')">🏧 ATM Machine</button>
             <button class="tab-btn" onclick="switchTab('tab-history')">📜 Transaction History</button>
             <button class="tab-btn" onclick="switchTab('tab-accounts')">💳 Accounts Directory</button>
             <button class="tab-btn admin-only" onclick="switchTab('tab-concurrency')">⚡ Concurrency Simulator</button>
@@ -161,6 +162,7 @@
                     <button class="btn btn-success" onclick="openQuickTxnModal('DEPOSIT')">➕ Quick Deposit</button>
                     <button class="btn btn-secondary" onclick="openQuickTxnModal('WITHDRAWAL')">➖ Quick Withdraw</button>
                     <button class="btn" onclick="openQuickTxnModal('TRANSFER')">💸 Transfer Funds</button>
+                    <button class="btn btn-secondary" onclick="switchTab('tab-atm')">🏧 ATM Cash</button>
                 </div>
             </div>
 
@@ -211,6 +213,7 @@
                         <thead>
                             <tr>
                                 <th>Transaction ID</th>
+                                <th>Channel</th>
                                 <th>Operation</th>
                                 <th>Route (Source ➔ Dest)</th>
                                 <th>Amount</th>
@@ -297,6 +300,49 @@
                     <div style="margin-top: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
                         <button class="btn btn-secondary" onclick="switchTab('tab-ai')">Open AI Lab ➔</button>
                         <button class="btn btn-secondary" onclick="switchTab('tab-benchmark')">50K Benchmark ➔</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Admin ATM Cards & Terminals Governance -->
+            <div class="grid-2" style="margin-top: 1.5rem;">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title"><span>🏧</span> ATM Card Governance (Lockout / Unblock)</h2>
+                    </div>
+                    <div class="table-container" style="max-height: 280px; overflow-y: auto;">
+                        <table id="admin-atm-cards-table">
+                            <thead>
+                                <tr>
+                                    <th>Card</th>
+                                    <th>Account</th>
+                                    <th>Remaining Daily</th>
+                                    <th>Status</th>
+                                    <th>Control</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title"><span>💵</span> ATM Terminal Cash Reserves</h2>
+                    </div>
+                    <div class="table-container" style="max-height: 280px; overflow-y: auto;">
+                        <table id="admin-atm-terminals-table">
+                            <thead>
+                                <tr>
+                                    <th>Terminal</th>
+                                    <th>Location</th>
+                                    <th>Cash Reserve</th>
+                                    <th>Status</th>
+                                    <th>Control</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
                     </div>
                 </div>
             </div>
@@ -402,6 +448,96 @@
             </div>
         </section>
 
+        <!-- TAB: ATM MACHINE SIMULATOR (Channel = ATM) -->
+        <section id="tab-atm" class="tab-content">
+            <div class="grid-2">
+                <div class="card atm-kiosk-panel">
+                    <div class="card-header">
+                        <div>
+                            <h2 class="card-title"><span>🏧</span> ATM Self-Service Terminal</h2>
+                            <p style="font-size: 0.82rem; color: var(--text-muted);">
+                                Channel: <code>ATM</code> • Multiples of ₹100 • Max ₹20,000/txn • Daily Cap ₹40,000
+                            </p>
+                        </div>
+                        <span id="atm-card-status-pill" class="tag tag-success">ACTIVE</span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="atm-terminal-select">Select ATM Kiosk</label>
+                        <select id="atm-terminal-select" class="form-control"></select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="atm-card-select">Select Debit Card</label>
+                        <select id="atm-card-select" class="form-control" onchange="onAtmCardSelected()"></select>
+                    </div>
+
+                    <div class="atm-limit-box" id="atm-limit-summary-box">
+                        <div style="display: flex; justify-content: space-between; font-size: 0.82rem; margin-bottom: 0.35rem;">
+                            <span>Daily ATM Quota Used: <strong id="atm-used-today">₹0.00</strong></span>
+                            <span>Remaining: <strong id="atm-remaining-daily" style="color: var(--success);">₹40,000.00</strong></span>
+                        </div>
+                        <div class="atm-limit-bar-wrap">
+                            <div id="atm-limit-bar-fill" class="atm-limit-bar-fill" style="width: 0%;"></div>
+                        </div>
+                    </div>
+
+                    <div class="grid-2" style="gap: 0.75rem; margin-top: 0.75rem;">
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label for="atm-pin-input">4-Digit ATM PIN (Demo: 1234)</label>
+                            <input type="password" maxlength="4" id="atm-pin-input" class="form-control" value="1234" placeholder="••••">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label for="atm-txn-id">ATM Reference ID</label>
+                            <div style="display: flex; gap: 0.4rem;">
+                                <input type="text" id="atm-txn-id" class="form-control" placeholder="ATM-TXN-...">
+                                <button type="button" class="btn btn-secondary" onclick="generateAtmTxnId()" title="Generate New ID">🎲</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-top: 0.85rem;">
+                        <label for="atm-amount-input">Cash Amount (₹100 multiples)</label>
+                        <input type="number" step="100" min="100" id="atm-amount-input" class="form-control" value="2000" placeholder="2000">
+                        <div class="atm-quick-grid">
+                            <button type="button" class="btn btn-secondary" onclick="setAtmQuickAmount(500)">₹500</button>
+                            <button type="button" class="btn btn-secondary" onclick="setAtmQuickAmount(1000)">₹1,000</button>
+                            <button type="button" class="btn btn-secondary" onclick="setAtmQuickAmount(2000)">₹2,000</button>
+                            <button type="button" class="btn btn-secondary" onclick="setAtmQuickAmount(5000)">₹5,000</button>
+                            <button type="button" class="btn btn-secondary" onclick="setAtmQuickAmount(10000)">₹10,000</button>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.65rem; margin-top: 1rem;">
+                        <button type="button" id="btn-atm-withdraw" class="btn btn-success" style="justify-content: center;" onclick="executeAtmWithdraw()">💵 Withdraw Cash</button>
+                        <button type="button" id="btn-atm-deposit" class="btn" style="justify-content: center;" onclick="executeAtmDeposit()">💰 Deposit Cash</button>
+                        <button type="button" class="btn btn-secondary" style="justify-content: center;" onclick="executeAtmBalance()">🔎 Balance Inquiry</button>
+                        <button type="button" class="btn btn-secondary" style="justify-content: center;" onclick="toggleAtmPinChangeBox()">🔑 Change PIN</button>
+                    </div>
+
+                    <div id="atm-pin-change-box" style="display: none; margin-top: 1rem; padding: 0.9rem; background: var(--pnb-beige); border: 1px solid var(--border); border-radius: 8px;">
+                        <div style="font-weight: 700; font-size: 0.88rem; margin-bottom: 0.5rem;">Update ATM Card PIN</div>
+                        <div style="display: flex; gap: 0.5rem; align-items: center;">
+                            <input type="password" maxlength="4" id="atm-new-pin-input" class="form-control" placeholder="New 4-digit PIN">
+                            <button type="button" class="btn btn-success" onclick="submitAtmPinChange()">Save PIN</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title"><span>🧾</span> Digital ATM Receipt &amp; Note Dispenser</h2>
+                    </div>
+                    <div id="atm-feedback-banner" style="display: none; padding: 0.9rem; border-radius: 8px; margin-bottom: 1rem; font-size: 0.9rem;"></div>
+                    <div id="atm-receipt-card" class="atm-receipt">
+                        <p style="color: var(--text-muted); font-size: 0.88rem;">
+                            Insert/select your card, enter your 4-digit PIN, and execute a withdrawal, cash deposit, or balance inquiry to view the verified ATM receipt and currency note breakdown.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         <!-- TAB: Full Transaction History with Status Badges -->
         <section id="tab-history" class="tab-content">
             <div class="card">
@@ -419,6 +555,7 @@
                         <thead>
                             <tr>
                                 <th>Transaction ID</th>
+                                <th>Channel</th>
                                 <th>Operation</th>
                                 <th>Source</th>
                                 <th>Destination</th>

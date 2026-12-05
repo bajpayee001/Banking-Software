@@ -40,3 +40,14 @@ INSERT INTO TRANSACTION_AUDIT (transaction_id, operation_type, thread_name, dura
 ('TXN-INIT-001', 'DEPOSIT', 'MainInitializerThread', 12, 'SUCCESS', CURRENT_TIMESTAMP),
 ('TXN-INIT-002', 'DEPOSIT', 'MainInitializerThread', 9, 'SUCCESS', CURRENT_TIMESTAMP),
 ('TXN-INIT-003', 'TRANSFER', 'MainInitializerThread', 18, 'SUCCESS', CURRENT_TIMESTAMP);
+
+-- 6. ATM Terminals & Demo ATM Debit Cards (Default Demo PIN: 1234)
+INSERT INTO ATM_TERMINAL (terminal_id, location, cash_available, status, updated_at) VALUES
+('ATM-DEL-01', 'Connaught Place Main Kiosk, New Delhi', 500000.00, 'ONLINE', CURRENT_TIMESTAMP),
+('ATM-MUM-02', 'Nariman Point Express Lobby, Mumbai', 350000.00, 'ONLINE', CURRENT_TIMESTAMP);
+
+INSERT INTO ATM_CARD (card_id, card_number, account_id, pin_hash, per_txn_limit, daily_limit, failed_pin_attempts, status, created_at, updated_at) VALUES
+('CARD-1001', '4532-8910-4421-1001', 'ACC1001', '$2a$10$7R9rGgM6Zp.cO6.a1k7Fze8q4hQeGZbvXmD4M3u9zC2zX5L4uT.3W', 20000.00, 40000.00, 0, 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+('CARD-1002', '4532-8910-4421-1002', 'ACC1002', '$2a$10$7R9rGgM6Zp.cO6.a1k7Fze8q4hQeGZbvXmD4M3u9zC2zX5L4uT.3W', 20000.00, 40000.00, 0, 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+('CARD-2001', '4532-8910-4421-2001', 'ACC2001', '$2a$10$7R9rGgM6Zp.cO6.a1k7Fze8q4hQeGZbvXmD4M3u9zC2zX5L4uT.3W', 20000.00, 40000.00, 0, 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+('CARD-2004', '4532-8910-4421-2004', 'ACC2004', '$2a$10$7R9rGgM6Zp.cO6.a1k7Fze8q4hQeGZbvXmD4M3u9zC2zX5L4uT.3W', 20000.00, 40000.00, 0, 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);

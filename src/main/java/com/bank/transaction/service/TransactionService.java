@@ -6,6 +6,8 @@ import com.bank.transaction.dto.TransactionResponse;
 import com.bank.transaction.exception.*;
 import com.bank.transaction.model.*;
 import com.bank.transaction.repository.AccountRepository;
+import com.bank.transaction.repository.AtmCardRepository;
+import com.bank.transaction.repository.AtmTerminalRepository;
 import com.bank.transaction.repository.TransactionRepository;
 import com.bank.transaction.service.ai.FraudDetectionService;
 import jakarta.persistence.EntityManager;
@@ -21,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -28,9 +31,13 @@ import java.util.concurrent.ConcurrentHashMap;
 public class TransactionService {
 
     private static final Logger log = LoggerFactory.getLogger(TransactionService.class);
+    private static final BigDecimal DEFAULT_ATM_PER_TXN_LIMIT = new BigDecimal("20000.00");
+    private static final BigDecimal DEFAULT_ATM_DAILY_LIMIT = new BigDecimal("40000.00");
 
     private final AccountRepository accountRepository;
     private final TransactionRepository transactionRepository;
+    private final AtmCardRepository atmCardRepository;
+    private final AtmTerminalRepository atmTerminalRepository;
     private final ValidationService validationService;
     private final AccountLockManager lockManager;
     private final AuditService auditService;
@@ -44,6 +51,8 @@ public class TransactionService {
 
     public TransactionService(AccountRepository accountRepository,
                               TransactionRepository transactionRepository,
+                              AtmCardRepository atmCardRepository,
+                              AtmTerminalRepository atmTerminalRepository,
                               ValidationService validationService,
                               AccountLockManager lockManager,
                               AuditService auditService,
@@ -52,6 +61,8 @@ public class TransactionService {
                               PlatformTransactionManager transactionManager) {
         this.accountRepository = accountRepository;
         this.transactionRepository = transactionRepository;
+        this.atmCardRepository = atmCardRepository;
+        this.atmTerminalRepository = atmTerminalRepository;
         this.validationService = validationService;
         this.lockManager = lockManager;
         this.auditService = auditService;
@@ -186,6 +197,21 @@ public class TransactionService {
             throw new AccountInactiveException(dest.getAccountId(), dest.getStatus().name());
         }
 
+        if (request.getChannel() == TransactionChannel.ATM && request.getTerminalId() != null) {
+            AtmTerminal terminal = atmTerminalRepository.findWithLockByTerminalId(request.getTerminalId())
+                    .orElseThrow(() -> new AtmCashUnavailableException("ATM terminal not found: " + request.getTerminalId()));
+            if (terminal.getStatus() == AtmTerminalStatus.MAINTENANCE) {
+                throw new AtmCashUnavailableException("ATM terminal " + terminal.getTerminalId() + " is under maintenance");
+            }
+            terminal.setCashAvailable(terminal.getCashAvailable().add(request.getAmount()));
+            if (terminal.getStatus() == AtmTerminalStatus.OUT_OF_CASH
+                    && terminal.getCashAvailable().compareTo(BigDecimal.ZERO) > 0) {
+                terminal.setStatus(AtmTerminalStatus.ONLINE);
+            }
+            terminal.setUpdatedAt(LocalDateTime.now());
+            atmTerminalRepository.save(terminal);
+        }
+
         dest.setBalance(dest.getBalance().add(request.getAmount()));
         dest.setUpdatedAt(LocalDateTime.now());
         accountRepository.save(dest);
@@ -197,6 +223,8 @@ public class TransactionService {
                 request.getAmount(),
                 TransactionType.DEPOSIT,
                 TransactionStatus.SUCCESS,
+                request.getChannel(),
+                request.getTerminalId(),
                 LocalDateTime.now()
         );
         transactionRepository.save(txn);
@@ -214,7 +242,9 @@ public class TransactionService {
                 dest.getBalance(),
                 threadName,
                 duration,
-                LocalDateTime.now()
+                LocalDateTime.now(),
+                txn.getChannel(),
+                txn.getTerminalId()
         );
     }
 
@@ -226,6 +256,10 @@ public class TransactionService {
             throw new AccountInactiveException(src.getAccountId(), src.getStatus().name());
         }
 
+        if (request.getChannel() == TransactionChannel.ATM) {
+            enforceAtmWithdrawalLimitsLocked(src.getAccountId(), request.getAmount());
+        }
+
         // Mandatory check: balance >= requested amount
         if (src.getBalance().compareTo(request.getAmount()) < 0) {
             throw new InsufficientBalanceException(
@@ -233,6 +267,27 @@ public class TransactionService {
                     request.getAmount().toPlainString(),
                     src.getBalance().toPlainString()
             );
+        }
+
+        if (request.getChannel() == TransactionChannel.ATM && request.getTerminalId() != null) {
+            AtmTerminal terminal = atmTerminalRepository.findWithLockByTerminalId(request.getTerminalId())
+                    .orElseThrow(() -> new AtmCashUnavailableException("ATM terminal not found: " + request.getTerminalId()));
+            if (terminal.getStatus() == AtmTerminalStatus.MAINTENANCE) {
+                throw new AtmCashUnavailableException("ATM terminal " + terminal.getTerminalId() + " is under maintenance");
+            }
+            if (terminal.getCashAvailable().compareTo(request.getAmount()) < 0) {
+                throw new AtmCashUnavailableException(
+                        "ATM terminal " + terminal.getTerminalId() + " has insufficient cash (available: ₹"
+                                + terminal.getCashAvailable().toPlainString() + ")"
+                );
+            }
+            BigDecimal remainingCash = terminal.getCashAvailable().subtract(request.getAmount());
+            terminal.setCashAvailable(remainingCash);
+            if (remainingCash.compareTo(BigDecimal.ZERO) == 0) {
+                terminal.setStatus(AtmTerminalStatus.OUT_OF_CASH);
+            }
+            terminal.setUpdatedAt(LocalDateTime.now());
+            atmTerminalRepository.save(terminal);
         }
 
         src.setBalance(src.getBalance().subtract(request.getAmount()));
@@ -246,6 +301,8 @@ public class TransactionService {
                 request.getAmount(),
                 TransactionType.WITHDRAWAL,
                 TransactionStatus.SUCCESS,
+                request.getChannel(),
+                request.getTerminalId(),
                 LocalDateTime.now()
         );
         transactionRepository.save(txn);
@@ -263,7 +320,9 @@ public class TransactionService {
                 null,
                 threadName,
                 duration,
-                LocalDateTime.now()
+                LocalDateTime.now(),
+                txn.getChannel(),
+                txn.getTerminalId()
         );
     }
 
@@ -321,6 +380,8 @@ public class TransactionService {
                 request.getAmount(),
                 TransactionType.TRANSFER,
                 TransactionStatus.SUCCESS,
+                request.getChannel(),
+                request.getTerminalId(),
                 LocalDateTime.now()
         );
         transactionRepository.save(txn);
@@ -338,7 +399,53 @@ public class TransactionService {
                 dest.getBalance(),
                 threadName,
                 duration,
-                LocalDateTime.now()
+                LocalDateTime.now(),
+                txn.getChannel(),
+                txn.getTerminalId()
         );
+    }
+
+    /**
+     * Evaluates ATM per-transaction and daily cumulative caps inside the pessimistic account lock
+     * so concurrent ATM withdrawals cannot race past the daily cap.
+     */
+    private void enforceAtmWithdrawalLimitsLocked(String accountId, BigDecimal requestedAmount) {
+        List<AtmCard> cards = atmCardRepository.findByAccountAccountId(accountId);
+        AtmCard activeCard = cards.stream()
+                .filter(c -> c.getStatus() == AtmCardStatus.ACTIVE)
+                .findFirst()
+                .orElse(cards.isEmpty() ? null : cards.get(0));
+
+        BigDecimal perTxnLimit = activeCard != null ? activeCard.getPerTxnLimit() : DEFAULT_ATM_PER_TXN_LIMIT;
+        BigDecimal dailyLimit = activeCard != null ? activeCard.getDailyLimit() : DEFAULT_ATM_DAILY_LIMIT;
+
+        if (requestedAmount.compareTo(perTxnLimit) > 0) {
+            throw new AtmLimitExceededException(
+                    "ATM withdrawal of ₹" + requestedAmount.toPlainString()
+                            + " exceeds per-transaction limit of ₹" + perTxnLimit.toPlainString()
+            );
+        }
+
+        LocalDateTime startOfDay = LocalDateTime.now().toLocalDate().atStartOfDay();
+        BigDecimal withdrawnToday = transactionRepository.sumAmountSinceByAccountAndChannel(
+                accountId,
+                TransactionChannel.ATM,
+                TransactionType.WITHDRAWAL,
+                TransactionStatus.SUCCESS,
+                startOfDay
+        );
+        if (withdrawnToday == null) {
+            withdrawnToday = BigDecimal.ZERO;
+        }
+
+        BigDecimal projectedDaily = withdrawnToday.add(requestedAmount);
+        if (projectedDaily.compareTo(dailyLimit) > 0) {
+            BigDecimal remaining = dailyLimit.subtract(withdrawnToday).max(BigDecimal.ZERO);
+            throw new AtmLimitExceededException(
+                    "ATM daily withdrawal limit of ₹" + dailyLimit.toPlainString()
+                            + " exceeded (used today: ₹" + withdrawnToday.toPlainString()
+                            + ", remaining: ₹" + remaining.toPlainString() + ")"
+            );
+        }
     }
 }

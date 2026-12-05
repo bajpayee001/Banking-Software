@@ -3,6 +3,8 @@ package com.bank.transaction.service.ai;
 import com.bank.transaction.dto.FraudAssessmentResult;
 import com.bank.transaction.dto.TransactionRequest;
 import com.bank.transaction.model.Account;
+import com.bank.transaction.model.TransactionChannel;
+import com.bank.transaction.model.TransactionType;
 import com.bank.transaction.repository.AccountRepository;
 import com.bank.transaction.repository.TransactionRepository;
 import org.slf4j.Logger;
@@ -78,13 +80,21 @@ public class FraudDetectionService {
 
             // Feature 3: Radical Account Drain Anomaly (withdraws > 95% of current funds)
             if (acc.getBalance().compareTo(BigDecimal.ZERO) > 0 && request.getType() != null &&
-                    request.getType().name().equals("WITHDRAWAL")) {
+                    request.getType() == TransactionType.WITHDRAWAL) {
                 BigDecimal ratio = amount.divide(acc.getBalance(), 4, java.math.RoundingMode.HALF_UP);
                 if (ratio.compareTo(new BigDecimal("0.95")) >= 0 && amount.compareTo(new BigDecimal("5000.00")) > 0) {
                     score += 0.35;
                     riskFactors.add("Complete account depletion pattern: withdrawal requests " +
                             ratio.multiply(new BigDecimal("100")).stripTrailingZeros().toPlainString() + "% of balance");
                 }
+            }
+
+            // Feature 4: ATM Cash-Out Telemetry Factor
+            if (request.getChannel() == TransactionChannel.ATM
+                    && request.getType() == TransactionType.WITHDRAWAL
+                    && amount.compareTo(new BigDecimal("15000.00")) >= 0) {
+                score += 0.10;
+                riskFactors.add("High-value ATM cash withdrawal telemetry");
             }
         }
 

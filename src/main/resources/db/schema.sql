@@ -6,6 +6,8 @@
 DROP TABLE IF EXISTS FAILED_TRANSACTION CASCADE;
 DROP TABLE IF EXISTS TRANSACTION_AUDIT CASCADE;
 DROP TABLE IF EXISTS TRANSACTION CASCADE;
+DROP TABLE IF EXISTS ATM_CARD CASCADE;
+DROP TABLE IF EXISTS ATM_TERMINAL CASCADE;
 DROP TABLE IF EXISTS APP_USER CASCADE;
 DROP TABLE IF EXISTS ACCOUNT CASCADE;
 DROP TABLE IF EXISTS CUSTOMER CASCADE;
@@ -51,7 +53,34 @@ CREATE TABLE APP_USER (
     CONSTRAINT chk_user_role CHECK (role IN ('ROLE_USER', 'ROLE_ADMIN'))
 );
 
--- 4. TRANSACTION Table
+-- 4. ATM_CARD & ATM_TERMINAL Tables (ATM Delivery Channel)
+CREATE TABLE ATM_CARD (
+    card_id VARCHAR(36) PRIMARY KEY,
+    card_number VARCHAR(24) NOT NULL UNIQUE,
+    account_id VARCHAR(36) NOT NULL,
+    pin_hash VARCHAR(255) NOT NULL,
+    per_txn_limit DECIMAL(15, 2) NOT NULL DEFAULT 20000.00,
+    daily_limit DECIMAL(15, 2) NOT NULL DEFAULT 40000.00,
+    failed_pin_attempts INTEGER NOT NULL DEFAULT 0,
+    status VARCHAR(20) NOT NULL,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    CONSTRAINT fk_atm_card_account FOREIGN KEY (account_id) REFERENCES ACCOUNT(account_id),
+    CONSTRAINT chk_atm_card_limits CHECK (per_txn_limit > 0.00 AND daily_limit >= per_txn_limit),
+    CONSTRAINT chk_atm_card_status CHECK (status IN ('ACTIVE', 'BLOCKED', 'EXPIRED'))
+);
+
+CREATE TABLE ATM_TERMINAL (
+    terminal_id VARCHAR(36) PRIMARY KEY,
+    location VARCHAR(100) NOT NULL,
+    cash_available DECIMAL(15, 2) NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    updated_at TIMESTAMP NOT NULL,
+    CONSTRAINT chk_atm_cash_nonneg CHECK (cash_available >= 0.00),
+    CONSTRAINT chk_atm_terminal_status CHECK (status IN ('ONLINE', 'OUT_OF_CASH', 'MAINTENANCE'))
+);
+
+-- 5. TRANSACTION Table
 CREATE TABLE TRANSACTION (
     transaction_id VARCHAR(64) PRIMARY KEY,
     source_account VARCHAR(36),
@@ -59,12 +88,15 @@ CREATE TABLE TRANSACTION (
     amount DECIMAL(15, 2) NOT NULL,
     type VARCHAR(20) NOT NULL,
     status VARCHAR(20) NOT NULL,
+    channel VARCHAR(30) NOT NULL DEFAULT 'INTERNET_BANKING',
+    terminal_id VARCHAR(36),
     created_at TIMESTAMP NOT NULL,
     CONSTRAINT fk_txn_source FOREIGN KEY (source_account) REFERENCES ACCOUNT(account_id),
     CONSTRAINT fk_txn_dest FOREIGN KEY (destination_account) REFERENCES ACCOUNT(account_id),
     CONSTRAINT chk_txn_amount CHECK (amount > 0.00),
     CONSTRAINT chk_txn_type CHECK (type IN ('DEPOSIT', 'WITHDRAWAL', 'TRANSFER')),
-    CONSTRAINT chk_txn_status CHECK (status IN ('SUCCESS', 'FAILED', 'REJECTED'))
+    CONSTRAINT chk_txn_status CHECK (status IN ('SUCCESS', 'FAILED', 'REJECTED')),
+    CONSTRAINT chk_txn_channel CHECK (channel IN ('ATM', 'INTERNET_BANKING', 'MOBILE_BANKING', 'BRANCH'))
 );
 
 -- 5. TRANSACTION_AUDIT Table
@@ -97,6 +129,8 @@ CREATE INDEX idx_txn_source_created ON TRANSACTION(source_account, created_at);
 CREATE INDEX idx_txn_dest_created ON TRANSACTION(destination_account, created_at);
 CREATE INDEX idx_txn_status ON TRANSACTION(status);
 CREATE INDEX idx_txn_type_created ON TRANSACTION(type, created_at);
+CREATE INDEX idx_txn_channel_created ON TRANSACTION(channel, created_at);
+CREATE INDEX idx_atm_card_account ON ATM_CARD(account_id);
 CREATE INDEX idx_audit_txnid ON TRANSACTION_AUDIT(transaction_id);
 CREATE INDEX idx_failed_txnid ON FAILED_TRANSACTION(transaction_id);
 CREATE INDEX idx_failed_category ON FAILED_TRANSACTION(error_category);

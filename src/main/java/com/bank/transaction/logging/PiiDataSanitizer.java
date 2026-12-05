@@ -8,13 +8,13 @@ import java.util.regex.Pattern;
 public class PiiDataSanitizer {
 
     private static final Pattern PASSWORD_PATTERN =
-            Pattern.compile("(?i)(password|secret|token|credential)[\"\\s:=]+([^\\s,\"}]+)");
+            Pattern.compile("(?i)(password|secret|token|credential|pin|newPin|oldPin)[\"\\s:=]+([^\\s,\"}]+)");
 
     private static final Pattern TOTP_PATTERN =
             Pattern.compile("(?i)(totp|otp|code)[\"\\s:=]+(\\d{6})");
 
     private static final Pattern CARD_PATTERN =
-            Pattern.compile("\\b(?:\\d[ -]*?){13,16}\\b");
+            Pattern.compile("\\b(?:\\d[ -]*?){12,16}\\b|\\b\\d{4}-[Xx*]{4}-[Xx*]{4}-\\d{4}\\b");
 
     private static final Pattern EMAIL_PATTERN =
             Pattern.compile("(?i)\\b([a-zA-Z0-9._%+-]{1,3})[a-zA-Z0-9._%+-]*@([a-zA-Z0-9.-]+\\.[a-zA-Z]{2,})\\b");

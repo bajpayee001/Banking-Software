@@ -11,5 +11,19 @@ public record TransactionHistoryItemDTO(
         BigDecimal amount,
         String status, // SUCCESS, FAILED, REJECTED
         String details,
-        LocalDateTime timestamp
-) {}
+        LocalDateTime timestamp,
+        String channel
+) {
+    public TransactionHistoryItemDTO(
+            String transactionId,
+            String operationType,
+            String sourceAccount,
+            String destinationAccount,
+            BigDecimal amount,
+            String status,
+            String details,
+            LocalDateTime timestamp) {
+        this(transactionId, operationType, sourceAccount, destinationAccount,
+                amount, status, details, timestamp, "INTERNET_BANKING");
+    }
+}

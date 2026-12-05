@@ -94,6 +94,10 @@ public class TransactionController {
 
         List<TransactionHistoryItemDTO> history = new ArrayList<>();
         for (Transaction t : txns) {
+            String ch = t.getChannel() != null ? t.getChannel().name() : "INTERNET_BANKING";
+            String txNote = t.getTerminalId() != null
+                    ? "Transaction settled atomically (" + ch + " · " + t.getTerminalId() + ")"
+                    : "Transaction settled atomically";
             history.add(new TransactionHistoryItemDTO(
                     t.getTransactionId(),
                     t.getType() != null ? t.getType().name() : "UNKNOWN",
@@ -101,14 +105,18 @@ public class TransactionController {
                     t.getDestinationAccount() != null ? t.getDestinationAccount().getAccountId() : null,
                     t.getAmount(),
                     t.getStatus() != null ? t.getStatus().name() : "SUCCESS",
-                    "Transaction settled atomically",
-                    t.getCreatedAt()
+                    txNote,
+                    t.getCreatedAt(),
+                    ch
             ));
         }
 
         List<FailedTransaction> failures = failedRepository.findRecent(PageRequest.of(0, boundedLimit));
         for (FailedTransaction f : failures) {
             String badgeStatus = REJECTION_CATEGORIES.contains(f.getErrorCategory()) ? "REJECTED" : "FAILED";
+            String failChannel = f.getErrorCode() != null && f.getErrorCode().startsWith("ERR_ATM_")
+                    ? "ATM"
+                    : "CORE";
             history.add(new TransactionHistoryItemDTO(
                     f.getTransactionId(),
                     f.getErrorCategory(),
@@ -117,7 +125,8 @@ public class TransactionController {
                     null,
                     badgeStatus,
                     "[" + f.getErrorCode() + "] " + f.getFailureReason(),
-                    f.getFailedAt()
+                    f.getFailedAt(),
+                    failChannel
             ));
         }
 

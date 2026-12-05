@@ -1,8 +1,10 @@
 package com.bank.transaction.controller;
 
 import com.bank.transaction.dto.AiQueryOptimizationReport;
+import com.bank.transaction.dto.atm.AtmCardSummaryDTO;
 import com.bank.transaction.model.Account;
 import com.bank.transaction.model.AccountStatus;
+import com.bank.transaction.model.AtmTerminal;
 import com.bank.transaction.model.FailedTransaction;
 import com.bank.transaction.model.TransactionAudit;
 import com.bank.transaction.model.TransactionStatus;
@@ -12,6 +14,7 @@ import com.bank.transaction.repository.FailedTransactionRepository;
 import com.bank.transaction.repository.TransactionAuditRepository;
 import com.bank.transaction.repository.TransactionRepository;
 import com.bank.transaction.repository.UserRepository;
+import com.bank.transaction.service.AtmService;
 import com.bank.transaction.service.ai.AiSqlOptimizerService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
@@ -38,6 +41,7 @@ public class AdminController {
     private final TransactionAuditRepository auditRepository;
     private final FailedTransactionRepository failedRepository;
     private final AiSqlOptimizerService aiSqlOptimizerService;
+    private final AtmService atmService;
 
     public AdminController(UserRepository userRepository,
                            CustomerRepository customerRepository,
@@ -45,7 +49,8 @@ public class AdminController {
                            TransactionRepository transactionRepository,
                            TransactionAuditRepository auditRepository,
                            FailedTransactionRepository failedRepository,
-                           AiSqlOptimizerService aiSqlOptimizerService) {
+                           AiSqlOptimizerService aiSqlOptimizerService,
+                           AtmService atmService) {
         this.userRepository = userRepository;
         this.customerRepository = customerRepository;
         this.accountRepository = accountRepository;
@@ -53,6 +58,7 @@ public class AdminController {
         this.auditRepository = auditRepository;
         this.failedRepository = failedRepository;
         this.aiSqlOptimizerService = aiSqlOptimizerService;
+        this.atmService = atmService;
     }
 
     /**
@@ -154,6 +160,45 @@ public class AdminController {
         response.put("accountId", accountId);
         response.put("status", "ACTIVE");
         response.put("message", "Account successfully reactivated by administrator");
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Admin-only: Lists all issued ATM cards and lock/limit states across all customers.
+     */
+    @GetMapping("/atm/cards")
+    public ResponseEntity<List<AtmCardSummaryDTO>> listAllAtmCards() {
+        return ResponseEntity.ok(atmService.getCardsForUser("admin", true));
+    }
+
+    /**
+     * Admin-only: Unblocks an ATM card after failed-PIN lockout and resets attempts to zero.
+     */
+    @PostMapping("/atm/cards/{cardId}/unblock")
+    public ResponseEntity<Map<String, Object>> unblockAtmCard(@PathVariable String cardId) {
+        AtmCardSummaryDTO card = atmService.unblockCard(cardId);
+        Map<String, Object> response = new HashMap<>();
+        response.put("cardId", card.cardId());
+        response.put("status", card.status().name());
+        response.put("card", card);
+        response.put("message", "ATM card unblocked successfully by administrator");
+        return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Admin-only: Replenishes cash cassette inventory on an ATM terminal.
+     */
+    @PostMapping("/atm/terminals/{terminalId}/refill")
+    public ResponseEntity<Map<String, Object>> refillAtmTerminal(
+            @PathVariable String terminalId,
+            @RequestBody Map<String, BigDecimal> body) {
+        BigDecimal amount = body != null ? body.get("amount") : null;
+        AtmTerminal terminal = atmService.refillTerminal(terminalId, amount);
+        Map<String, Object> response = new HashMap<>();
+        response.put("terminalId", terminal.getTerminalId());
+        response.put("cashAvailable", terminal.getCashAvailable());
+        response.put("status", terminal.getStatus().name());
+        response.put("message", "ATM terminal cash reserve replenished");
         return ResponseEntity.ok(response);
     }
 }

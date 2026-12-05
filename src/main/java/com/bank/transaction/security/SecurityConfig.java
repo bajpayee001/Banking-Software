@@ -56,6 +56,7 @@ public class SecurityConfig {
                 // User & Admin secured business API endpoints
                 .requestMatchers("/api/transactions/**").hasAnyRole("USER", "ADMIN")
                 .requestMatchers("/api/accounts/**").hasAnyRole("USER", "ADMIN")
+                .requestMatchers("/api/atm/**").hasAnyRole("USER", "ADMIN")
                 .requestMatchers("/api/reports/**").hasAnyRole("USER", "ADMIN")
                 .requestMatchers("/api/ai/**").hasAnyRole("USER", "ADMIN")
                 // All other business API endpoints require authentication

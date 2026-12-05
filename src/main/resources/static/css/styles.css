@@ -805,3 +805,96 @@ tbody tr:hover {
     padding: 1rem 1.25rem;
     margin-top: 1rem;
 }
+
+/* ATM Kiosk Styles */
+.atm-kiosk-panel {
+    border-top: 4px solid var(--primary);
+}
+
+.atm-limit-box {
+    background: var(--pnb-beige);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 0.7rem 0.85rem;
+}
+
+.atm-limit-bar-wrap {
+    width: 100%;
+    height: 8px;
+    background: #e6dcc6;
+    border-radius: 9999px;
+    overflow: hidden;
+}
+
+.atm-limit-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--primary) 0%, var(--pnb-gold) 100%);
+    transition: width 0.25s ease;
+}
+
+.atm-quick-grid {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    margin-top: 0.5rem;
+}
+
+.atm-quick-grid .btn {
+    padding: 0.3rem 0.65rem;
+    font-size: 0.8rem;
+}
+
+.atm-receipt {
+    background: #fdfbf6;
+    border: 1px dashed #b09a73;
+    border-radius: var(--radius-md);
+    padding: 1.1rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.84rem;
+}
+
+.atm-receipt-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.3rem 0;
+    border-bottom: 1px dotted #dfd3bc;
+}
+
+.atm-notes-strip {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-top: 0.75rem;
+}
+
+.atm-note-chip {
+    background: var(--pnb-gold-soft);
+    border: 1px solid var(--pnb-gold);
+    color: var(--primary);
+    font-weight: 700;
+    padding: 0.3rem 0.65rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.8rem;
+}
+
+.channel-badge {
+    display: inline-block;
+    padding: 0.16rem 0.48rem;
+    border-radius: 4px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    background: #f3ece0;
+    color: #5c3a1e;
+}
+
+.channel-badge.channel-ATM {
+    background: #7a0928;
+    color: #fff8e1;
+}
+
+.channel-badge.channel-INTERNET_BANKING {
+    background: #fff7dc;
+    color: #7a0928;
+    border: 1px solid #e6c675;
+}
