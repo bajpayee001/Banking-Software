@@ -21,6 +21,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class TransactionService {
@@ -35,6 +37,7 @@ public class TransactionService {
     private final FraudDetectionService fraudService;
     private final TransactionBroadcastService broadcastService;
     private final TransactionTemplate transactionTemplate;
+    private final Set<String> inFlightTransactionIds = ConcurrentHashMap.newKeySet();
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -92,43 +95,51 @@ public class TransactionService {
                 );
             }
 
-            // Step 3: Check Idempotency
-            if (transactionRepository.existsById(request.getTransactionId())) {
-                throw new DuplicateTransactionException(request.getTransactionId());
+            // Step 3: Check Idempotency & acquire single-flight claim to prevent silent JPA merge() or race duplicates
+            final String claimTxId = txId;
+            if (!inFlightTransactionIds.add(claimTxId)) {
+                throw new DuplicateTransactionException(claimTxId);
             }
-
-            // Step 4 & 5: Acquire locks deterministically and execute database transaction
-            try (AccountLockManager.OrderedLockPair ignored = lockManager.acquireDeterministicLocks(
-                    request.getSourceAccount(), request.getDestinationAccount())) {
-
-                TransactionResponse response = transactionTemplate.execute(status -> {
-                    // Evict any pre-lock cached entities so pessimistic locks always read fresh committed balances
-                    if (entityManager != null) {
-                        entityManager.clear();
-                    }
-                    // Secondary database uniqueness check inside transaction
-                    if (transactionRepository.existsById(request.getTransactionId())) {
-                        throw new DuplicateTransactionException(request.getTransactionId());
-                    }
-
-                    return switch (request.getType()) {
-                        case DEPOSIT -> executeDeposit(request, threadName, startTime);
-                        case WITHDRAWAL -> executeWithdrawal(request, threadName, startTime);
-                        case TRANSFER -> executeTransfer(request, threadName, startTime);
-                    };
-                });
-
-                long duration = System.currentTimeMillis() - startTime;
-                auditService.recordAudit(txId, request.getType().name(), threadName, duration, "SUCCESS");
-
-                // Step 7: Broadcast real-time transaction event via WebSocket
-                if (broadcastService != null) {
-                    broadcastService.broadcastCommitted(response, request.getType().name());
+            try {
+                if (transactionRepository.existsById(claimTxId)) {
+                    throw new DuplicateTransactionException(claimTxId);
                 }
 
-                log.info("[TXN-SUCCESS] id={}, type={}, duration={}ms, thread={}",
-                        txId, request.getType(), duration, threadName);
-                return response;
+                // Step 4 & 5: Acquire locks deterministically and execute database transaction
+                try (AccountLockManager.OrderedLockPair ignored = lockManager.acquireDeterministicLocks(
+                        request.getSourceAccount(), request.getDestinationAccount())) {
+
+                    TransactionResponse response = transactionTemplate.execute(status -> {
+                        // Evict any pre-lock cached entities so pessimistic locks always read fresh committed balances
+                        if (entityManager != null) {
+                            entityManager.clear();
+                        }
+                        // Secondary database uniqueness check inside transaction
+                        if (transactionRepository.existsById(claimTxId)) {
+                            throw new DuplicateTransactionException(claimTxId);
+                        }
+
+                        return switch (request.getType()) {
+                            case DEPOSIT -> executeDeposit(request, threadName, startTime);
+                            case WITHDRAWAL -> executeWithdrawal(request, threadName, startTime);
+                            case TRANSFER -> executeTransfer(request, threadName, startTime);
+                        };
+                    });
+
+                    long duration = System.currentTimeMillis() - startTime;
+                    auditService.recordAudit(claimTxId, request.getType().name(), threadName, duration, "SUCCESS");
+
+                    // Step 7: Broadcast real-time transaction event via WebSocket
+                    if (broadcastService != null) {
+                        broadcastService.broadcastCommitted(response, request.getType().name());
+                    }
+
+                    log.info("[TXN-SUCCESS] id={}, type={}, duration={}ms, thread={}",
+                            claimTxId, request.getType(), duration, threadName);
+                    return response;
+                }
+            } finally {
+                inFlightTransactionIds.remove(claimTxId);
             }
 
         } catch (BankingException be) {

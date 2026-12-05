@@ -1,16 +1,21 @@
 package com.bank.transaction.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+import org.springframework.data.domain.Persistable;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "TRANSACTION")
-public class Transaction {
+public class Transaction implements Persistable<String> {
 
     @Id
     @Column(name = "transaction_id", length = 64, nullable = false)
     private String transactionId;
+
+    @Transient
+    private boolean isNew = true;
 
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "source_account")
@@ -67,4 +72,22 @@ public class Transaction {
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+
+    @Override
+    @JsonIgnore
+    public String getId() {
+        return transactionId;
+    }
+
+    @Override
+    @JsonIgnore
+    public boolean isNew() {
+        return isNew;
+    }
+
+    @PostLoad
+    @PostPersist
+    void markNotNew() {
+        this.isNew = false;
+    }
 }
