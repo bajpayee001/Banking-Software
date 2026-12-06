@@ -48,17 +48,16 @@ public class AuthService {
 
     @jakarta.annotation.PostConstruct
     public void initDefaultPasswords() {
-        userRepository.findByUsername("admin").ifPresent(user -> {
-            user.setPassword(passwordEncoder.encode("Admin@123"));
-            userRepository.save(user);
-        });
-        userRepository.findByUsername("rahul_sharma").ifPresent(user -> {
-            user.setPassword(passwordEncoder.encode("User@123"));
-            userRepository.save(user);
-        });
-        userRepository.findByUsername("priya_patel").ifPresent(user -> {
-            user.setPassword(passwordEncoder.encode("User@123"));
-            userRepository.save(user);
+        String encodedUserPass = passwordEncoder.encode("User@123");
+        String seedPlaceholder = "$2a$10$7R9rGgM6Zp.cO6.a1k7Fze8q4hQeGZbvXmD4M3u9zC2zX5L4uT.3W";
+        userRepository.findAll().forEach(user -> {
+            if ("admin".equals(user.getUsername())) {
+                user.setPassword(passwordEncoder.encode("Admin@123"));
+                userRepository.save(user);
+            } else if (seedPlaceholder.equals(user.getPassword())) {
+                user.setPassword(encodedUserPass);
+                userRepository.save(user);
+            }
         });
     }
 

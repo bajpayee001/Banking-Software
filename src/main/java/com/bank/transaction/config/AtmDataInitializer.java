@@ -5,8 +5,6 @@ import jakarta.annotation.PostConstruct;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
-
 /**
  * Initializes BCrypt-hashed demo ATM PINs ("1234") for seeded demo cards on startup,
  * matching the pattern used for seeded portal credentials in AuthService.
@@ -14,9 +12,7 @@ import java.util.List;
 @Component
 public class AtmDataInitializer {
 
-    private static final List<String> SEEDED_CARD_IDS = List.of(
-            "CARD-1001", "CARD-1002", "CARD-2001", "CARD-2004"
-    );
+    private static final String SEED_PIN_PLACEHOLDER = "$2a$10$7R9rGgM6Zp.cO6.a1k7Fze8q4hQeGZbvXmD4M3u9zC2zX5L4uT.3W";
 
     private final AtmCardRepository atmCardRepository;
     private final PasswordEncoder passwordEncoder;
@@ -29,11 +25,11 @@ public class AtmDataInitializer {
     @PostConstruct
     public void initDemoCardPins() {
         String encodedDemoPin = passwordEncoder.encode("1234");
-        for (String cardId : SEEDED_CARD_IDS) {
-            atmCardRepository.findById(cardId).ifPresent(card -> {
+        atmCardRepository.findAll().forEach(card -> {
+            if (SEED_PIN_PLACEHOLDER.equals(card.getPinHash())) {
                 card.setPinHash(encodedDemoPin);
                 atmCardRepository.save(card);
-            });
-        }
+            }
+        });
     }
 }
